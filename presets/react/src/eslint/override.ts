@@ -2,8 +2,61 @@ import { asset } from 'presetter';
 
 import type { Linter } from 'eslint';
 
+const NAMING_CONVENTION = '@typescript-eslint/naming-convention';
+
+/** the part of a naming-convention option used to locate the variable selector */
+interface NamingOption {
+  selector: string | string[];
+  format: string[] | null;
+  filter?: unknown;
+}
+
+/**
+ * allows PascalCase variables ending in Context (e.g. React contexts) in a config's naming convention
+ * @param config an ESLint config that may define the naming convention
+ * @returns the config with a context-name allowance added to its variable selector
+ */
+function allowPascalCaseContexts(config: Linter.Config): Linter.Config {
+  const entry = config.rules?.[NAMING_CONVENTION];
+
+  // only extend a config applying to all files, leaving file-scoped overrides as they are
+  if (config.files || !Array.isArray(entry)) {
+    return config;
+  }
+
+  const [severity, ...options] = entry as [
+    Linter.RuleSeverity,
+    ...NamingOption[],
+  ];
+  const variable = options.find(
+    ({ filter, selector }) => !filter && [selector].flat().includes('variable'),
+  );
+
+  if (!variable?.format) {
+    return config;
+  }
+
+  return {
+    ...config,
+    rules: {
+      ...config.rules,
+      [NAMING_CONVENTION]: [
+        severity,
+        ...options,
+        {
+          ...variable,
+          selector: 'variable',
+          // a filtered selector takes precedence over the plain variable selector
+          filter: { regex: 'Context$', match: true },
+          format: ['PascalCase', ...variable.format], // for react contexts
+        },
+      ],
+    },
+  };
+}
+
 export default asset<{ default: Linter.Config[] }>((current, { variables }) => {
-  const configs = current?.default ?? [];
+  const configs = (current?.default ?? []).map(allowPascalCaseContexts);
 
   const hasTypescriptEslint = configs.some(
     (config) => !!config.plugins?.['@typescript-eslint'],
@@ -28,7 +81,7 @@ export default asset<{ default: Linter.Config[] }>((current, { variables }) => {
             },
           ],
           ...(hasTypescriptEslint && {
-            '@typescript-eslint/naming-convention': [
+            [NAMING_CONVENTION]: [
               'error', // add PascalCase to the list for functional components
               {
                 selector: 'default',
@@ -108,7 +161,7 @@ export default asset<{ default: Linter.Config[] }>((current, { variables }) => {
         rules: {
           'max-lines-per-function': 'off', // allows longer functions in tests, especially when handling complex expected values
           ...(hasTypescriptEslint && {
-            '@typescript-eslint/naming-convention': 'off', // ignores strict naming conventions in tests for flexibility with expected values
+            [NAMING_CONVENTION]: 'off', // ignores strict naming conventions in tests for flexibility with expected values
           }),
           ...(hasTypescriptEslint && {
             'jsdoc/require-returns': 'off', // does not require return documentation for test functions
