@@ -126,11 +126,11 @@ The number of commits will ideally be limited in number, unless extra commits ca
 Presetter's CI runs on its own quality gate, the composite action in [`.github/actions/quality`](.github/actions/quality/action.yaml).
 The test, coverage and style workflows call the local copy, `./.github/actions/quality`, so every push and pull request tests its own commit's copy of the action. Coverage runs on `pull_request` with a read-only token and no secrets, and uploads nothing.
 
-| Workflow                                           | Runs on                                      | What it does                                          |
-| -------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
-| [`test.yaml`](.github/workflows/test.yaml)         | every push, on Ubuntu, macOS and Windows     | type check, tests and build, without coverage or lint |
-| [`coverage.yaml`](.github/workflows/coverage.yaml) | pushes to `main` and pull requests to `main` | unit tests with coverage                              |
-| [`style.yaml`](.github/workflows/style.yaml)       | every push                                   | lint only; fails if lint rewrites a tracked file      |
+| Workflow                                           | Runs on                                      | What it does                                                                                 |
+| -------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------- |
+| [`test.yaml`](.github/workflows/test.yaml)         | every push, on Ubuntu, macOS and Windows     | type check, tests and build, without coverage or lint                                        |
+| [`coverage.yaml`](.github/workflows/coverage.yaml) | pushes to `main` and pull requests to `main` | unit tests with coverage                                                                     |
+| [`style.yaml`](.github/workflows/style.yaml)       | every push                                   | lint, failing if it rewrites a tracked file, then the quality and publish action simulations |
 
 To reproduce them locally from the repository root:
 
@@ -143,9 +143,11 @@ $ pnpm run build
 # coverage.yaml
 $ pnpm run test:coverage
 
-# style.yaml: lint, then make sure it left nothing to commit
+# style.yaml: lint, make sure it left nothing to commit, then run the action simulations
 $ pnpm run lint
 $ git diff --exit-code
+$ bash .github/actions/quality/spec/simulate.sh
+$ bash .github/actions/publish/spec/simulate.sh
 ```
 
 Presetter's own quality CI always runs in full and never runs the conflict gate: its test and style workflows run on `push` only, and its coverage workflow turns both off for pull requests. Both apply to consumers that run the gate on `pull_request`:
@@ -154,17 +156,20 @@ Presetter's own quality CI always runs in full and never runs the conflict gate:
 - Unit tests run vitest `--changed` against the merge base with the pull request's base branch (the layer below, for a stacked pull request), and integration tests against the merge base with the stack's final target. Coverage takes the same commit. Lint gets the changed files. A `workflow_dispatch` runs in full.
 
 To mimic a scoped run, pass the commit yourself, e.g. `pnpm run test -- --changed "$(git merge-base HEAD origin/main)"`.
-The action's step scripts have a local simulation, with a fake GitHub API, a throwaway pull request stack and a recording `pnpm`; run it with shellcheck after changing them:
+The action's step scripts have a local simulation, with a fake GitHub API, a throwaway pull request stack and a recording `pnpm`.
+The publish action has one too, [`.github/actions/publish/spec/simulate.sh`](.github/actions/publish/spec/simulate.sh), which runs its input validation, package list, registry resolver and each mode against throwaway fixtures and stubbed `pnpm`, `gh`, `git` and `curl`, so nothing is published.
+`style.yaml` runs both simulations after lint. Run them with shellcheck after changing the action scripts or the registry auth they share:
 
 ```shell
 $ bash .github/actions/quality/spec/simulate.sh
-$ shellcheck .github/actions/quality/*.sh .github/actions/quality/spec/*.sh
-$ actionlint .github/workflows/quality.yaml
+$ bash .github/actions/publish/spec/simulate.sh
+$ shellcheck .github/actions/shared/*.sh .github/actions/quality/*.sh .github/actions/quality/spec/*.sh .github/actions/publish/*.sh .github/actions/publish/spec/*.sh
+$ actionlint .github/workflows/quality.yaml .github/workflows/publish.yaml .github/workflows/release.yaml .github/workflows/preview.yaml
 ```
 
 The repository also ships [`.github/workflows/quality.yaml`](.github/workflows/quality.yaml), a reusable workflow that wraps the action for other repositories and cancels their superseded runs.
-Presetter's own CI doesn't call it: it pins the action at a release tag, which doesn't exist yet on a feature branch or a Release PR.
-`npm run release:pr` rewrites that pin to the version being released and fails if the rewrite doesn't match.
+Like [`publish.yaml`](.github/workflows/publish.yaml), [`release.yaml`](.github/workflows/release.yaml) and [`preview.yaml`](.github/workflows/preview.yaml), it pins no action: it checks out its own commit into `.presetter` and runs the action from there, so nothing needs rewriting at release time.
+actionlint doesn't know the `job.workflow_*` context that checkout reads yet, so [`.github/actionlint.yaml`](.github/actionlint.yaml) lets its two properties through in those four workflows; keep that list in step with them.
 When you change an action input, mirror it in the wrapper and in the [continuous integration guide](website/docs/advanced/continuous-integration.md).
 [ARCHITECTURE.md](ARCHITECTURE.md#shared-quality-gate) explains the design.
 
@@ -240,23 +245,42 @@ $ npm link
 ### Release
 
 We follow semantic versioning, and all packages in the monorepo are released in lock-step at one version per cycle.
-Releases are published from CI only.
+Releases are published from CI only, when a maintainer publishes a GitHub release.
 
 ```shell
 # open or refresh the Release PR for the next stable version, computed by git-cliff
 $ npm run release:pr
 
-# or for an npm prerelease of that version, e.g. v10.0.0-alpha.0 under the `alpha` dist-tag
-$ npm run release:pr -- alpha.0
+# or for a version with a phase, e.g. v10.0.0-rc.1
+$ npm run release:pr -- rc.1
 ```
 
 The script rebuilds the `releases/next` branch as `main` plus one release commit (versions and changelogs), then opens or updates its pull request.
-Squash-merging the pull request runs the `release` workflow, which tags the merged commit, publishes every package with `pnpm publish -r`, and writes the GitHub Release.
-Run `npm run release:pr` again right before merging if `main` has moved since: the workflow refuses to publish a merged tree that differs from the reviewed pull request.
-A stable release also deletes the dated preview releases up to that version, keeping their tags.
+Merging the pull request prepares the release; it publishes nothing.
 
-To share a build without publishing to npm, run the `preview` workflow from the Actions tab (or `gh workflow run preview.yaml -f phase=next`).
+To publish, create a GitHub release with a new tag `v<version>` on the merged commit, and publish it.
+That starts the `Release` workflow, which reads the release's pre-release checkbox and its tag:
+
+| GitHub release | Tag            | Result                                                                                    |
+| -------------- | -------------- | ----------------------------------------------------------------------------------------- |
+| Full release   | `v10.0.0`      | publishes every package to npm under `latest`                                             |
+| Full release   | `v10.0.0-rc.1` | publishes to npm under its phase dist-tag, `rc` here (`next` for a numeric suffix)        |
+| Pre-release    | `v10.0.0-rc.1` | attaches every package as a tarball to the release; nothing goes to npm                   |
+| Pre-release    | `v10.0.0`      | refused before the build: untick pre-release to publish to npm, or tag a suffixed version |
+
+Each run rewrites the release notes from the changelog and keeps your title, unless git-cliff finds no commits for the version, as for a suffixed version rerun after a later stable release; then its notes are kept.
+A full release fails when a public package's version differs from the tag, so tag the merged Release PR commit.
+A pre-release needs no Release PR: tag any commit with a suffixed version at or above the current one, and the tarballs, named `<package>-<version>.tgz`, carry that version.
+A stable release also deletes every published pre-release up to its version, dated previews included, keeping their tags and any draft.
+A full release deletes `releases/next` only while that branch carries its version; once it holds the next Release PR, it is kept with a notice.
+
+If a run fails partway, such as a partial npm publish, rerun the job, or dispatch the workflow for the release (`gh workflow run release.yaml -f tag=v10.0.0`): versions already on npm are skipped and the tarballs are replaced.
+Promoting a pre-release by ticking its checkbox off starts no run; publish a new release with a stable tag instead.
+Keep immutable releases off in the repository settings: the workflow uploads the tarballs and rewrites the notes after the release is published, which an immutable release refuses.
+
+To share a build without making a release, run the `Preview` workflow from the Actions tab (or `gh workflow run preview.yaml -f phase=next`). Add `-f dry-run=true` to build, test and pack without creating or uploading anything.
 It attaches each package as a tarball to a GitHub prerelease versioned `<next version>[-<phase>]-<commit date>-<short sha>`, with internal dependencies pointing at the sibling tarballs.
+That prerelease is created with the workflow's own token, so it never starts the `Release` workflow, which also skips dated tags.
 
 ### Getting npm to trust github actions
 

@@ -5,9 +5,16 @@ title: Pre-release Builds
 
 # Installing Pre-release Builds
 
-Presetter publishes stable releases to npm under `latest`. Versions cut through a Release PR with a phase, shaped `<next version>-<phase>.<n>`, also go to npm under their phase dist-tag and install like any npm version, as `presetter@<phase>`. To try a change before it is released at all, install a **preview build**: the [preview workflow](https://github.com/alvis/presetter/blob/main/.github/workflows/preview.yaml) packs every public package of one commit as a tarball and attaches the tarballs to a GitHub prerelease. Preview builds are not published to npm, so you install them by URL. The rest of this page covers preview builds.
+Presetter publishes stable releases to npm under `latest`. A full release whose version has a phase, such as `10.0.0-rc.1`, also goes to npm, under its phase dist-tag, and installs like any npm version, as `presetter@rc`. Other builds are not published to npm, so you install them by URL:
 
-## How a Preview Build Is Named
+- a **pre-release**: a [GitHub release](https://github.com/alvis/presetter/releases) marked as a pre-release, such as `v10.0.0-rc.1`, with every public package attached as a tarball;
+- a **preview build**: a dated GitHub prerelease that the [preview workflow](https://github.com/alvis/presetter/blob/main/.github/workflows/preview.yaml) packs from one commit, to try a change before it is released at all.
+
+The rest of this page covers both. They differ only in their names.
+
+## How a Build Is Named
+
+A pre-release carries its tag's version, and each tarball is named after it: package name without `@`, `/` replaced by `-`, then `-<version>.tgz`, such as `presetter-preset-esm-10.0.0-rc.1.tgz`.
 
 Each preview build is a [GitHub prerelease](https://github.com/alvis/presetter/releases) with one tarball per package:
 
@@ -20,7 +27,7 @@ Each preview build is a [GitHub prerelease](https://github.com/alvis/presetter/r
 
 A build made without a phase leaves `-<phase>` out of both the version and the asset name. The release notes list the URL of every tarball.
 
-The snippets below use `next` builds and these placeholders:
+The snippets below use `next` preview builds and these placeholders. For a pre-release, use its asset names instead, such as `presetter-10.0.0-rc.1.tgz` in place of `presetter-next-<date>-<sha>.tgz`:
 
 - `<tag>`: the release tag
 - `<version>`: the tag without its leading `v`
@@ -28,7 +35,7 @@ The snippets below use `next` builds and these placeholders:
 - `<sha>`: the short commit SHA at the end of the tag
 
 :::warning Preview builds are temporary
-Publishing a stable release deletes every preview build up to that version. The git tags stay, but the release and its tarballs are removed, so their URLs stop working. Switch to the stable release once it ships.
+Publishing a stable release deletes every pre-release and preview build up to that version. The git tags stay, but the release and its tarballs are removed, so their URLs stop working. Switch to the stable release once it ships.
 :::
 
 ## Keep Every Package on One Release
