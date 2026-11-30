@@ -1,0 +1,191 @@
+name: Publish
+
+# reusable job around the publish action, for repos that need no steps of their own;
+# repos that do (steps before install or after publish) call alvis/presetter/.github/actions/publish directly
+#
+# the ref a caller calls is the code it runs: the job checks out the caller's repository, then this workflow's own
+# commit (job.workflow_repository at job.workflow_sha) sparsely into .presetter, and runs the action from there, so
+# publish.yaml@<tag>, @main or @<sha> each run the action of that same commit; the job.workflow_* context is
+# github.com's, not GitHub Enterprise Server's
+#
+# callers own triggers and permissions: this workflow sets no permissions, as a called workflow can only narrow what the
+# calling job grants; a caller grants
+# - for a release: `contents: write` to push the tag and write the GitHub release, `pull-requests: read` to find the
+#   Release PR the commit was merged from, and `id-token: write` for npmjs trusted publishing and OIDC registry auth
+# - for a preview to github-release: `contents: write` for the prerelease
+# - for a preview to a registry, or a republish: `id-token: write` when a registry authenticates by OIDC
+# - in tag mode (release-tag set): `contents: write` to rewrite the release note, upload tarballs and prune prereleases,
+#   plus `id-token: write` for a release; no `pull-requests: read`
+#
+# npmjs trusted publishing checks the file name of the calling workflow, not this one: register the caller's own
+# workflow file (e.g. release.yaml) as each package's trusted publisher, never publish.yaml
+#
+# release gate: in release mode the job runs only when the pushed head commit's title starts with
+# `chore(release): publish v`, the squash title of a Release PR, so a caller can trigger on every push to its default
+# branch; a dry run, any event other than push (e.g. workflow_dispatch on a chosen ref) and a push with no head commit
+# message are not gated, and the action still refuses a commit that is not a merged Release PR; preview and republish
+# are never gated; nor is tag mode (release-tag set), whatever the event, as its tag stands in for the title
+#
+# tag mode: pass release-tag (e.g. github.event.release.tag_name, from a caller triggered on `release: published`) to
+# publish a GitHub release a maintainer already published, in release mode to the registry, in preview mode as tarballs
+# uploaded to it; the job must check out that tag, as the action refuses a tag that is not on the checked-out commit
+#
+# concurrency is built in: runs on one ref queue behind each other and this workflow never cancels a running publish,
+# see the job; a caller's own workflow-level concurrency with `cancel-in-progress: true` still cancels the whole run,
+# this job included, so a caller that sets one keeps it off for publishing
+#
+# workflow inputs reject `null`: to skip a step, pass an empty string instead
+on:
+  workflow_call:
+    inputs:
+      runner:
+        description: 'runner label, or a JSON runs-on value such as {"group":"small"}; empty takes ubuntu-latest'
+        type: string
+        default: ubuntu-latest
+      timeout-minutes:
+        description: minutes the job may run before it is cancelled
+        type: number
+        default: 30
+      mode:
+        description: 'release publishes the version of a merged Release PR, tags it and writes the GitHub release; preview publishes <next>[-<phase>]-<date>-<sha> to preview-target; republish unpublishes and republishes each package in place under its current version, refusing any package that resolves to registry.npmjs.org'
+        type: string
+        default: release
+      phase:
+        description: 'none | alpha | beta | rc | next: the phase of a preview, which is also its dist-tag on a registry (next for none); in release mode, the dist-tag of a prerelease version (none derives it from the version); in republish mode, the dist-tag (none keeps latest)'
+        type: string
+        default: none
+      preview-target:
+        description: "github-release attaches tarballs to a GitHub prerelease; registry publishes them to each package's registry"
+        type: string
+        default: github-release
+      publish-registry:
+        description: "registry every package publishes to; empty resolves it per package: publishConfig.registry, then the package's @scope:registry, then registry= from the root or user .npmrc, then the only origin in `registries`, then https://registry.npmjs.org; set it when `registries` lists a private registry only for installs, or the public packages would publish there"
+        type: string
+        default: ''
+      github-release:
+        description: "'true' or 'false'; release mode writes the GitHub release from the changelog; 'false' skips it"
+        type: string
+        default: 'true'
+      release-tag:
+        description: 'v* tag of a GitHub release already published, e.g. github.event.release.tag_name, which switches on tag mode: release mode checks the versions, publishes to the registry under latest or the phase dist-tag and rewrites the release note, with no Release PR check and no tag push; preview mode packs tarballs at that prerelease version and uploads them to it; empty keeps the Release PR flow and the dated preview'
+        type: string
+        default: ''
+      dry-run:
+        description: "'true' or 'false'; 'true' prints what would happen and publishes with pnpm publish --dry-run: no tag, GitHub release, unpublish or branch delete, and the release gate lets it run on any commit"
+        type: string
+        default: 'false'
+      checkout:
+        description: "'true' or 'false'; check out the repository first, with its full history and no stored credentials; nothing of the caller's runs before the action in this workflow, so 'false' suits only a runner whose workspace already holds the checkout"
+        type: string
+        default: 'true'
+      ref:
+        description: ref to check out; empty takes the commit of the triggering event
+        type: string
+        default: ''
+      node-version:
+        description: pnpm runtime selector, e.g. lts or 24
+        type: string
+        default: lts
+      registries:
+        description: 'registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>] [oidc=off]`; each tries OIDC first (oidc=off skips it) and falls back to its token; install authenticates only these, and publish these plus every registry a package publishes to, npmjs there with oidc=off as pnpm does trusted publishing itself'
+        type: string
+        default: ''
+      registry-oidc-path:
+        description: path on each registry that trades a GitHub OIDC token for a token, e.g. /-/oidc/token; empty presents the OIDC token itself, once <origin>/-/whoami accepts it
+        type: string
+        default: ''
+      registry-oidc-audience:
+        description: 'audience of the GitHub OIDC token; {origin} is the registry origin and {host} its hostname without port'
+        type: string
+        default: '{origin}'
+      install-args:
+        description: extra pnpm install arguments, e.g. --child-concurrency 4
+        type: string
+        default: ''
+      build-script:
+        description: "package script that builds before publishing; pass '' to skip (workflow inputs reject null)"
+        type: string
+        default: build
+      test-script:
+        description: "package script that tests before publishing; pass '' to skip (workflow inputs reject null)"
+        type: string
+        default: test
+    secrets:
+      registry-tokens:
+        description: "fallback tokens as <key>=<token> lines, the key an origin or a URL with a path that covers every registry under it (the longest key wins), e.g. for a package's first npmjs publish, which trusted publishing cannot do; install receives them only when `registries` is set, so leave `registries` empty to keep a publish-only token off the install step"
+        required: false
+
+jobs:
+  publish:
+    name: Publish
+    # the release gate, see the header: release.sh fails on any commit that is not a Release PR squash
+    if: >-
+      ${{
+        (inputs.mode || 'release') != 'release'
+        || inputs.dry-run == 'true'
+        || inputs.release-tag != ''
+        || github.event_name != 'push'
+        || github.event.head_commit.message == null
+        || startsWith(github.event.head_commit.message, 'chore(release): publish v')
+      }}
+    # a label, or a JSON object or array such as {"group":"small"}; '' falls through both to ubuntu-latest
+    runs-on: ${{ (startsWith(inputs.runner, '{') || startsWith(inputs.runner, '[')) && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    # queue runs on one ref and never cancel one in progress from here, as a cancelled publish can leave a tag without
+    # its packages; a caller's workflow-level group with cancel-in-progress can still cancel the run, see the header;
+    # GitHub still keeps only the newest pending run of a group; `-publish-` avoids the caller's own workflow-ref group,
+    # which a called workflow would otherwise share
+    concurrency:
+      group: ${{ github.workflow }}-publish-${{ github.ref }}
+      cancel-in-progress: false
+    steps:
+      # the caller's repository first: a checkout into the workspace root empties it unless it already is a repository
+      - name: Code Checkout
+        if: ${{ inputs.checkout != 'false' }}
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+          # git-cliff needs the history and tags for the preview version, and release mode compares trees
+          fetch-depth: 0
+          # install and build run dependency scripts, which must never read a write token from .git/config
+          persist-credentials: false
+      # this workflow's own commit, so the action always matches the workflow the caller called; only .github/actions,
+      # with no package.json, so the caller's pnpm workspace, tests and lint never pick anything up from it
+      - name: Presetter Checkout
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .presetter
+          sparse-checkout: /.github/actions/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # the caller's git status, and so the action's dirty-tree and scope checks, never see the folder
+      - name: Presetter Exclusion
+        shell: bash
+        run: |
+          if git rev-parse --git-dir > /dev/null 2>&1; then
+            exclude=$(git rev-parse --git-path info/exclude)
+            mkdir -p "$(dirname "$exclude")"
+            grep -qxF '/.presetter/' "$exclude" 2> /dev/null || printf '/.presetter/\n' >> "$exclude"
+          fi
+      - name: Publish
+        uses: ./.presetter/.github/actions/publish
+        with:
+          mode: ${{ inputs.mode }}
+          phase: ${{ inputs.phase }}
+          preview-target: ${{ inputs.preview-target }}
+          publish-registry: ${{ inputs.publish-registry }}
+          github-release: ${{ inputs.github-release }}
+          release-tag: ${{ inputs.release-tag }}
+          dry-run: ${{ inputs.dry-run }}
+          # the job checked the caller's repository out above
+          checkout: 'false'
+          node-version: ${{ inputs.node-version }}
+          registries: ${{ inputs.registries }}
+          registry-oidc-path: ${{ inputs.registry-oidc-path }}
+          registry-oidc-audience: ${{ inputs.registry-oidc-audience }}
+          registry-tokens: ${{ secrets.registry-tokens }}
+          install-args: ${{ inputs.install-args }}
+          build-script: ${{ inputs.build-script }}
+          test-script: ${{ inputs.test-script }}

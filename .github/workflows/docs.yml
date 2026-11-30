@@ -20,7 +20,7 @@ concurrency:
 
 jobs:
   docs:
-    name: Build documentation
+    name: Build Documentation
     runs-on: ubuntu-latest
 
     # the build runs the pull request's code, so it holds no Pages or OIDC rights
@@ -41,20 +41,20 @@ jobs:
           cache: true
           install: false
 
-      - name: Install dependencies
+      - name: Install Dependencies
         run: pnpm install --frozen-lockfile
 
-      - name: Type check documentation
+      - name: Type Check Documentation
         run: pnpm --dir website run typecheck
 
-      - name: Build documentation
+      - name: Build Documentation
         run: pnpm --dir website run build
         env:
           ALGOLIA_APP_ID: ${{ vars.ALGOLIA_APP_ID }}
           ALGOLIA_SEARCH_API_KEY: ${{ secrets.ALGOLIA_SEARCH_API_KEY }}
           ALGOLIA_INDEX_NAME: ${{ vars.ALGOLIA_INDEX_NAME }}
 
-      - name: Test documentation serving
+      - name: Test Documentation Serving
         run: |
           pnpm --dir website exec docusaurus serve --host 127.0.0.1 --port 3000 &
           server_pid=$!
@@ -74,14 +74,14 @@ jobs:
         if: github.event_name == 'pull_request'
         run: pnpm --dir website exec lhci autorun --upload.target=temporary-public-storage
 
-      - name: Upload artifact
+      - name: Upload Artifact
         if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@v5
         with:
           path: website/build
 
   deploy:
-    name: Deploy documentation
+    name: Deploy Documentation
     needs: docs
     if: github.event_name == 'push'
     runs-on: ubuntu-latest

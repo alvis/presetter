@@ -1,4 +1,4 @@
-name: e2e
+name: E2E
 
 on:
   pull_request:
@@ -9,6 +9,7 @@ on:
 
 jobs:
   e2e:
+    name: E2E
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -16,28 +17,28 @@ jobs:
         os: [macos-latest, ubuntu-latest]
         node: [lts]
     steps:
-      - name: checkout
+      - name: Checkout
         uses: actions/checkout@v7
-      - name: setup pnpm
+      - name: Setup pnpm
         uses: pnpm/setup@v3
         with:
           runtime: node@${{ matrix.node }}
           cache: true
           install: false
       # NOTE: pnpm's node runtime bundles no npm, so pin a current npm for the suite's npx-driven npm and corepack runs instead of relying on the runner image's copy
-      - name: install npm
+      - name: Install npm
         run: pnpm add --global npm
-      - name: setup bun
+      - name: Setup Bun
         uses: oven-sh/setup-bun@v2
-      - name: install dependencies
+      - name: Install Dependencies
         run: pnpm install
       # NOTE: one shared browser path outranks pnpm's isolated XDG cache, so browser tests skip the download inside their script timeout
       # NOTE: @latest on purpose: the examples install playwright `*` from the registry, not this repository's lockfile, so their browsers must match the newest release
-      - name: install playwright chromium
+      - name: Install Playwright Chromium
         run: pnpm dlx playwright@latest install --with-deps chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
-      - name: run e2e tests
+      - name: Run E2E Tests
         run: pnpm run test:e2e
         timeout-minutes: 45
         env:
