@@ -337,7 +337,7 @@ Invoke from the monorepo root via the preset's `run`:
 
 ```bash
 npm run release:changelog           # bump + write all CHANGELOG.md + git add
-npm run release -- --ignore ./e2e/* # skip matching sub-packages
+npm run release -- --ignore './e2e/*' # skip matching sub-packages
 ```
 
 ### Flags
@@ -348,13 +348,13 @@ npm run release -- --ignore ./e2e/* # skip matching sub-packages
 
 ```bash
 # skip every package under e2e/
-npm run release -- --ignore ./e2e/*
+npm run release -- --ignore './e2e/*'
 
 # skip packages named with an @acme/e2e- prefix
-npm run release -- --ignore @acme/e2e-*
+npm run release -- --ignore '@acme/e2e-*'
 
 # combine filters
-npm run release -- --ignore ./e2e/* --ignore @acme/e2e-*
+npm run release -- --ignore './e2e/*' --ignore '@acme/e2e-*'
 ```
 
 ### Environment variables
@@ -378,13 +378,25 @@ IGNORE_PATHS=examples,tools npm run release:changelog
 
 ### Discovery
 
-Sub-packages are discovered via `find` (excluding `node_modules` and the root `package.json`) — any layout works: `packages/*`, `apps/*`, `libs/*`, or deeply nested. Path ignores are repo-relative and may include a leading `./`; package-name ignores match the `name` field in each discovered `package.json`. Paths should not contain spaces.
+Sub-packages are discovered from the `package.json` files git tracks or would track (so gitignored build output such as `.next/package.json` is left alone, and the root `package.json` is handled separately) — any layout works: `packages/*`, `apps/*`, `libs/*`, or deeply nested. Path ignores are repo-relative and may include a leading `./`; package-name ignores match the `name` field in each discovered `package.json`. Paths should not contain spaces.
 
 ### Flow
 
 1. Compute `V` (from `VERSION` env or `git-cliff --bumped-version`).
 2. Root: `npm pkg set version=$V` + regenerate root `CHANGELOG.md` + `git add`.
 3. For each discovered sub-package (skipping any matching `--ignore` or `IGNORE_PATHS`): `npm pkg set version=$V` + scoped `CHANGELOG.md` + `git add`.
+
+### Release PR
+
+`release:pr`, inherited from [`@presetter/preset-essentials`](../essentials#release-pr), runs this `release:changelog` on a fresh `releases/next` branch, then the optional `release:prepare` hook, commits `chore(release): publish v<version>` with every package on the one version, force-pushes the branch and opens or retitles the Release PR with `gh`.
+
+An optional phase comes first; every other argument goes to `release:changelog`, and `IGNORE_PATHS` reaches it from the environment:
+
+```bash
+npm run release:pr -- --ignore './e2e/*'          # every other package moves to the next version
+npm run release:pr -- rc.1 --ignore '@acme/e2e-*' # prerelease, e.g. v2.1.0-rc.1
+IGNORE_PATHS=examples npm run release:pr
+```
 
 ---
 

@@ -27,6 +27,46 @@ release:commit: >-
   V=$(npm pkg get version | tr -d '"') &&
   git commit -m "chore(release): publish v$V" && git tag "v$V"
 release:notes: git-cliff --config $(git rev-parse --show-toplevel)/cliff.yaml --latest --strip header
+release:pr: >-
+  sh -ec '
+  fail() { echo "release:pr: $1" >&2; exit 1; };
+  P="";
+  case "${1:-}" in -*|"") ;; *) P="$1"; shift;; esac;
+  case "$P" in *[!0-9A-Za-z.-]*) fail "the phase \"$P\" may only hold letters, digits, dots and hyphens";; esac;
+  [ -z "$(git rev-parse --show-prefix)" ] || fail "run it from the repository root";
+  [ -z "$(git status --porcelain)" ] || fail "it needs a clean working tree, untracked files included";
+  PREVIOUS="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)";
+  [ "$PREVIOUS" != releases/next ] || fail "run it from another branch, as it resets releases/next";
+  command -v git-cliff >/dev/null || fail "it needs git-cliff";
+  command -v gh >/dev/null || fail "it needs the GitHub CLI, gh";
+  gh auth status >/dev/null 2>&1 || fail "gh is not signed in, so run gh auth login";
+  B="$(git ls-remote --symref origin HEAD 2>/dev/null | sed -n "s|^ref: refs/heads/\(.*\)[[:space:]]HEAD\$|\1|p")";
+  [ -n "$B" ] || B="$(git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>/dev/null || true)";
+  B="${B#origin/}";
+  B="${B:-main}";
+  git fetch -q --tags origin "$B";
+  SWITCHED="";
+  restore() { S=$?; trap - EXIT; if [ -n "$SWITCHED" ]; then git reset -q --hard && git clean -q -fd && git checkout -q "$PREVIOUS" || S=1; fi; exit "$S"; };
+  trap restore EXIT;
+  trap "exit 129" HUP;
+  trap "exit 130" INT;
+  trap "exit 143" TERM;
+  SWITCHED=1;
+  git switch -q -C releases/next "origin/$B";
+  V="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --bumped-version | sed "s/^v//")${P:+-$P}";
+  if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then fail "v$V is already tagged, so pick another phase number"; fi;
+  export VERSION="$V";
+  presetter run release:changelog -- "$@";
+  presetter run release:prepare;
+  git add -A;
+  git commit -q -m "chore(release): publish v$V";
+  git push -q -f origin releases/next;
+  N="$(gh pr list --head releases/next --state open --json number,isCrossRepository --jq "map(select(.isCrossRepository|not))[0].number // empty")";
+  BODY="Merging this publishes v$V when your publish workflow runs on push; if you publish from GitHub releases, publish the release for v$V after merging.";
+  if [ -n "$N" ]; then gh pr edit "$N" --title "chore(release): publish v$V" --body "$BODY";
+  else gh pr create --base "$B" --head releases/next --title "chore(release): publish v$V" --body "$BODY";
+  fi
+  ' --
 setup: run-p setup:*
 setup:husky: husky || true
 setup:presetter: presetter bootstrap
