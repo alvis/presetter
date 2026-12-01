@@ -143,6 +143,19 @@ export default asset<{ default: Linter.Config[] }>((current, context) => {
           'unicorn/no-declarations-before-early-exit': 'off', // retain local declaration placement
           'unicorn/catch-error-name': 'off', // retain meaningful catch binding names, including cause
           'unicorn/no-array-callback-reference': 'off', // allow compatible functions as array callbacks
+          'unicorn/prefer-simple-condition-first': 'off', // reordering operands can change short-circuit side effects and type narrowing
+          'unicorn/prefer-then-catch': 'off', // `.then(a, b)` and `.then(a).catch(b)` differ: catch also traps errors thrown by `a`
+          'unicorn/no-useless-recursion': 'off', // loop rewrites of shallow recursion read worse
+          'unicorn/no-non-function-verb-prefix': 'off', // flags every non-callable binding with a verb prefix, such as `deleteCount` or an `addButton` locator
+          'unicorn/no-await-expression-member': 'off', // `(await x).y` is idiomatic, especially in assertions
+          'unicorn/no-break-in-nested-loop': 'off', // flags `break` that exits a `switch` inside a loop
+          'unicorn/prefer-event-target': 'off', // Node APIs and their mocks are EventEmitters by contract
+          'unicorn/no-anonymous-default-export': 'off', // config files and fixtures default-export anonymous functions by convention
+          'unicorn/no-process-exit': 'off', // CLI entry points and signal handlers exit legitimately
+          'unicorn/no-thenable': 'off', // JSON Schema `if`/`then` keywords and deliberate thenable mocks
+          'unicorn/prefer-dom-node-html-methods': 'off', // not type-aware: flags Playwright's `innerHTML(selector)`
+          'unicorn/no-unsafe-promise-all-settled-values': 'off', // TypeScript already rejects `.value` on unnarrowed results; the rule only adds reports on widened types and misses checks inside non-guard predicates
+          'unicorn/prefer-https': 'off', // flags identifier URIs that must stay http, such as JSON Schema's draft-07 `$schema`, which ajv resolves by exact key
           'unicorn/no-null': 'off',
           'unicorn/filename-case': 'off',
           'unicorn/import-style': 'off',
