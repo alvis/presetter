@@ -10,14 +10,14 @@ Presetter ships a shared quality gate for pnpm repositories on GitHub Actions, s
 
 1. on pull requests, a conflict gate for the pull request and its stack
 2. checkout
-3. pnpm and Node.js setup
+3. pnpm and Node.js setup, with the pnpm version from `packageManager` or `devEngines.packageManager` in `package.json`, or pnpm 11 when neither names one
 4. private registry authentication and `pnpm install`
 5. change-scope detection
 6. tool cache restore
 7. type check
 8. unit, integration and end-to-end tests
 9. lint, then a check that lint left no rewritten files
-10. tool cache save
+10. tool cache save, skipped on `pull_request_target`
 
 The gate comes in two forms:
 
@@ -306,7 +306,7 @@ Each value is masked and exported only to the test steps, never to install, type
 
 ## `pull_request_target`
 
-A `pull_request_target` run executes your base branch's workflow with access to secrets, and the action checks out the base branch, not the pull request's head. Such runs are not `pull_request` events, so they skip the conflict gate and always run in full. Never check out an untrusted head and run its scripts in a job that holds secrets or `id-token: write`.
+A `pull_request_target` run executes your base branch's workflow with access to secrets, and the action checks out the base branch, not the pull request's head. Such runs are not `pull_request` events, so they skip the conflict gate and always run in full. They also run in the base branch's cache scope, which later push and release runs restore from, so the action restores the pnpm store and the tool cache there but saves neither. pnpm/setup still saves its lockfile verification record on every run, so a pull request's code could write to that scope through it, or through any cache call of its own. Run a pull request's code on `pull_request`, never on `pull_request_target`, and never in a job that holds secrets or `id-token: write`. To report a fork's results with a secret, upload them as an artifact and report them from a separate `workflow_run` workflow that treats the artifact as data.
 
 ## Related Resources
 

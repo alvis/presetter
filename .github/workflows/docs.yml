@@ -1,29 +1,38 @@
 name: Documentation
 
+# pull requests that touch the documentation build and audit it; only a push to main deploys
 on:
   push:
     branches:
       - main
     paths:
-      - "website/**"
-      - ".github/workflows/docs.yml"
+      - 'website/**'
+      - '.github/workflows/docs.yml'
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'website/**'
+      - '.github/workflows/docs.yml'
 
 concurrency:
   group: docs-${{ github.ref }}
 
 jobs:
   docs:
-    name: Build and deploy documentation
+    name: Build documentation
     runs-on: ubuntu-latest
 
+    # the build runs the pull request's code, so it holds no Pages or OIDC rights
     permissions:
       contents: read
-      pages: write
-      id-token: write
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+        with:
+          # later steps run repository scripts, which must not be able to read the checkout token
+          persist-credentials: false
 
       - name: Install pnpm
         uses: pnpm/setup@v3
@@ -60,17 +69,10 @@ jobs:
 
           exit 1
 
+      # the website's own Lighthouse CI and its lighthouserc.json, whose paths are relative to website
       - name: Run Lighthouse CI
         if: github.event_name == 'pull_request'
-        uses: treosh/lighthouse-ci-action@v12
-        with:
-          configPath: website/lighthouserc.json
-          uploadArtifacts: true
-          temporaryPublicStorage: true
-
-      - name: Setup Pages
-        if: github.event_name == 'push'
-        uses: actions/configure-pages@v6
+        run: pnpm --dir website exec lhci autorun --upload.target=temporary-public-storage
 
       - name: Upload artifact
         if: github.event_name == 'push'
@@ -78,7 +80,20 @@ jobs:
         with:
           path: website/build
 
+  deploy:
+    name: Deploy documentation
+    needs: docs
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+
+    permissions:
+      pages: write
+      id-token: write
+
+    steps:
+      - name: Setup Pages
+        uses: actions/configure-pages@v6
+
       - name: Deploy to GitHub Pages
-        if: github.event_name == 'push'
         id: deployment
         uses: actions/deploy-pages@v5

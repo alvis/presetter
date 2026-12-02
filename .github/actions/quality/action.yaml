@@ -4,6 +4,9 @@ description: pnpm quality gate for standalone and monorepo projects; pull reques
 # callers own the job: triggers, runs-on, concurrency, permissions, timeouts, and any steps before or after this one
 # on pull_request, the conflict gate reads pull requests through github.token, so the job needs `pull-requests: read`
 # unless conflict-gate is false
+# on pull_request_target, which runs in the base branch's cache scope, the action restores the pnpm store and the tool
+# cache but saves neither; pnpm/setup still saves its lockfile verification record, so never run a pull request's code
+# there
 inputs:
   checkout:
     description: 'check out the repository first; set false when an earlier step already did, e.g. to run a local action before install; a caller that checks out itself needs `fetch-depth: 0` for changed-only pull requests: the fallback fetch of a missing branch cannot authenticate on a private repository checked out with `persist-credentials: false`, so such a run goes full'
@@ -41,7 +44,7 @@ inputs:
       pnpm-lock.yaml
       pnpm-workspace.yaml
   cache-paths:
-    description: incremental tool caches (e.g. .eslintcache), one per line
+    description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved on every event but pull_request_target
     default: ''
   typecheck-script:
     description: package script for type checking; always runs in full; null or empty skips
@@ -161,12 +164,19 @@ runs:
           { echo "cache-path<<$delimiter"; echo package.json; [ -f pnpm-workspace.yaml ] && echo pnpm-workspace.yaml; echo "$delimiter"; } >> "$GITHUB_OUTPUT"
           echo "frozen=" >> "$GITHUB_OUTPUT"
         fi
+        # the pnpm version, shared with the publish action: pnpm 11 only for a project whose package.json pins none
+        script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/../shared/pnpm-version.sh")
+        bash -c "$script" pnpm-version.sh
 
     - name: Setup pnpm And Node.js
       uses: pnpm/setup@v3
       with:
+        version: ${{ steps.lockfile.outputs.pnpm-version }}
         runtime: node@${{ inputs.node-version || 'lts' }}
         cache: true
+        # pull_request_target runs in the base branch's cache scope, so a store a pull request's code could have altered
+        # is never saved there; pnpm/setup still saves its lockfile verification record, whatever this says
+        save-cache: ${{ github.event_name != 'pull_request_target' }}
         cache-dependency-path: ${{ steps.lockfile.outputs.cache-path }}
         install: false
 
@@ -385,8 +395,9 @@ runs:
           exit 1
         fi
 
+    # never on pull_request_target, whose base branch cache scope a later push or release run restores from
     - name: Tool Cache Storing
-      if: ${{ always() && inputs.cache-paths != '' }}
+      if: ${{ always() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}
       uses: actions/cache/save@v6
       with:
         key: quality-tools-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}

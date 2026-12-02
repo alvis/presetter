@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # simulates the quality action's scripts locally, with no runner and no network:
 # the conflict gate against a fake GitHub API, the change scope against a throwaway repository with a pull request stack,
-# and the arguments run-test.sh hands pnpm
+# the arguments run-test.sh hands pnpm, the pnpm version the Lockfile Detection step picks, and the caches a
+# pull_request_target run never saves
 #
 # usage: bash .github/actions/quality/spec/simulate.sh
 # output: one line per case, then a summary; exits 1 when any case fails
@@ -341,6 +342,55 @@ expect "args: a run with no arguments passes no --" \
 expect "args: lint gets the changed files, with a leading - guarded" \
   "$(run SCRIPT=lint ARGS=--fix CHANGED_FILES=$'src/a.ts\n-b.ts')" \
   "run lint -- src/a.ts ./-b.ts --fix "
+
+# --- pnpm version -------------------------------------------------------------------------------------------------
+
+# the Lockfile Detection step's own run block, so the simulation also covers how it loads ../shared/pnpm-version.sh
+lockfile_step=$(awk '
+  /^    - id: lockfile$/ { found = 1; next }
+  found && /^      run: \|$/ { body = 1; next }
+  body && /^$/ { print; next }
+  body && /^        / { print substr($0, 9); next }
+  body { exit }
+' "$action/action.yaml")
+
+# version <package.json content, or - for none>: the pnpm-version that step hands pnpm/setup, in brackets
+version() {
+  local project="$sandbox/pnpm-version"
+  rm -rf "$project"
+  mkdir -p "$project"
+  [ "$1" = - ] || printf '%s\n' "$1" > "$project/package.json"
+  export GITHUB_OUTPUT="$sandbox/pnpm-version-output"
+  : > "$GITHUB_OUTPUT"
+  (cd "$project" && GITHUB_ACTION_PATH="$action" bash --noprofile --norc -eo pipefail -c "$lockfile_step") > /dev/null
+  echo "[$(output pnpm-version)]"
+}
+
+expect "pnpm: a packageManager pin is left to pnpm/setup" "$(version '{"packageManager":"pnpm@11.6.0+sha512.abc"}')" "[]"
+expect "pnpm: a devEngines.packageManager pin is left to pnpm/setup" \
+  "$(version '{"devEngines":{"packageManager":{"name":"pnpm","version":"^11.0.0"}}}')" "[]"
+expect "pnpm: a pnpm entry in a devEngines.packageManager list is left to pnpm/setup" \
+  "$(version '{"devEngines":{"packageManager":[{"name":"npm","version":"^11.0.0"},{"name":"pnpm","version":"^11.0.0"}]}}')" "[]"
+expect "pnpm: a package.json without a pin falls back" "$(version '{"name":"project"}')" "[11]"
+expect "pnpm: another package manager's pin falls back" "$(version '{"packageManager":"yarn@4.0.0"}')" "[11]"
+expect "pnpm: so does a devEngines.packageManager for another package manager" \
+  "$(version '{"devEngines":{"packageManager":{"name":"yarn","version":"4.0.0"}}}')" "[11]"
+expect "pnpm: a missing package.json falls back" "$(version -)" "[11]"
+# shellcheck disable=SC2016
+expect "pnpm: the setup step takes that version" \
+  "$(grep -cxF '        version: ${{ steps.lockfile.outputs.pnpm-version }}' "$action/action.yaml")" "1"
+
+# --- caches on pull_request_target ----------------------------------------------------------------------------------
+
+# pull_request_target runs in the base branch's cache scope, which later push and release runs restore from
+# condition <name>: the if: of the action step with that name
+condition() { awk -v name="    - name: $1" '$0 == name { found = 1; next } found && /^    - / { exit } found && /^      if: / { sub(/^      if: /, ""); print }' "$action/action.yaml"; }
+# shellcheck disable=SC2016
+expect "cache: the tool cache is never saved on pull_request_target" "$(condition 'Tool Cache Storing')" \
+  "\${{ always() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}"
+# shellcheck disable=SC2016
+expect "cache: nor is the pnpm store" \
+  "$(grep -cxF "        save-cache: \${{ github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
 
 echo
 echo "$passed passed, $failed failed"

@@ -124,13 +124,13 @@ The number of commits will ideally be limited in number, unless extra commits ca
 ## Continuous Integration
 
 Presetter's CI runs on its own quality gate, the composite action in [`.github/actions/quality`](.github/actions/quality/action.yaml).
-Each workflow below calls the local copy, `./.github/actions/quality`, so every push tests its own commit's copy of the action. The coverage run for a pull request is the exception: `pull_request_target` runs the base branch's workflow and action.
+The test, coverage and style workflows call the local copy, `./.github/actions/quality`, so every push and pull request tests its own commit's copy of the action. Coverage runs on `pull_request` with a read-only token and no secrets, and uploads nothing.
 
-| Workflow                                           | Runs on                                              | What it does                                          |
-| -------------------------------------------------- | ---------------------------------------------------- | ----------------------------------------------------- |
-| [`test.yaml`](.github/workflows/test.yaml)         | every push, on Ubuntu, macOS and Windows             | type check, tests and build, without coverage or lint |
-| [`coverage.yaml`](.github/workflows/coverage.yaml) | pushes to `main` and `pull_request_target` on `main` | unit tests with coverage, uploaded to qlty            |
-| [`style.yaml`](.github/workflows/style.yaml)       | every push                                           | lint only; fails if lint rewrites a tracked file      |
+| Workflow                                           | Runs on                                      | What it does                                          |
+| -------------------------------------------------- | -------------------------------------------- | ----------------------------------------------------- |
+| [`test.yaml`](.github/workflows/test.yaml)         | every push, on Ubuntu, macOS and Windows     | type check, tests and build, without coverage or lint |
+| [`coverage.yaml`](.github/workflows/coverage.yaml) | pushes to `main` and pull requests to `main` | unit tests with coverage                              |
+| [`style.yaml`](.github/workflows/style.yaml)       | every push                                   | lint only; fails if lint rewrites a tracked file      |
 
 To reproduce them locally from the repository root:
 
@@ -148,7 +148,7 @@ $ pnpm run lint
 $ git diff --exit-code
 ```
 
-Presetter's test, coverage and style workflows run on `push` and `pull_request_target`, never `pull_request`, so its own quality CI always runs in full and never runs the conflict gate. Both apply to consumers that run the gate on `pull_request`:
+Presetter's own quality CI always runs in full and never runs the conflict gate: its test and style workflows run on `push` only, and its coverage workflow turns both off for pull requests. Both apply to consumers that run the gate on `pull_request`:
 
 - The conflict gate fails the job before install when the pull request, or any layer below it in a pull request stack, conflicts with its base. It reads pull requests through the GitHub API, so those callers grant `pull-requests: read`.
 - Unit tests run vitest `--changed` against the merge base with the pull request's base branch (the layer below, for a stacked pull request), and integration tests against the merge base with the stack's final target. Coverage takes the same commit. Lint gets the changed files. A `workflow_dispatch` runs in full.

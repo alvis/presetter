@@ -17,7 +17,7 @@ jobs:
         node: [lts]
     steps:
       - name: checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
       - name: setup pnpm
         uses: pnpm/setup@v3
         with:
@@ -32,6 +32,7 @@ jobs:
       - name: install dependencies
         run: pnpm install
       # NOTE: one shared browser path outranks pnpm's isolated XDG cache, so browser tests skip the download inside their script timeout
+      # NOTE: @latest on purpose: the examples install playwright `*` from the registry, not this repository's lockfile, so their browsers must match the newest release
       - name: install playwright chromium
         run: pnpm dlx playwright@latest install --with-deps chromium
         env:

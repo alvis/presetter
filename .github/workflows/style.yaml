@@ -25,10 +25,10 @@ jobs:
         with:
           checkout: false
           # lint only: type checks and tests run in test.yaml
-          typecheck-script: null
-          unit-test-script: null
+          typecheck-script: ''
+          unit-test-script: ''
           # no unit run to collect coverage from; leaving it at unit draws an input warning
-          coverage-test-by: null
+          coverage-test-by: ''
       # the conflict gate and changed-only scoping never run on this repository's push events, so this is their only hosted check
       - name: Action Simulation
         run: bash .github/actions/quality/spec/simulate.sh

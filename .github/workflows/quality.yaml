@@ -60,7 +60,7 @@ on:
           pnpm-lock.yaml
           pnpm-workspace.yaml
       cache-paths:
-        description: incremental tool caches (e.g. .eslintcache), one per line
+        description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved on every event but pull_request_target
         type: string
         default: ''
       typecheck-script:
