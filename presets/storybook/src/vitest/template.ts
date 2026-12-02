@@ -38,7 +38,7 @@ export default asset<{ default: ViteUserConfig }>((current, context) => {
           // by detecting the existing of .storybook/main.ts first, it avoid the config not found error when initializing storybookTest
           storybookTest({
             configDir: join(projectRoot, '.storybook'),
-            storybookScript: 'npx storybook --no-open',
+            storybookScript: 'npx storybook dev --ci',
           }),
         ],
         provider: playwright(),

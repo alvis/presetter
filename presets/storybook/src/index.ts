@@ -25,12 +25,12 @@ export default preset(manifest.name, {
   root: resolve(import.meta.dirname, '..'),
   setup: {
     devDependencies: {
-      'storybook': '^10.6.1',
-      '@storybook/addon-vitest': '^10.6.1',
-      '@storybook/addon-a11y': '^10.0.0',
+      'storybook': '^11.0.0',
+      '@storybook/addon-vitest': '^11.0.0',
+      '@storybook/addon-a11y': '^11.0.0',
       '@vitest/browser-playwright': '^5.0.0',
       'playwright': '^1.0.0',
-      'eslint-plugin-storybook': '^10.0.0',
+      'eslint-plugin-storybook': '^11.0.0',
       'vitest': '^5.0.0',
     },
     scripts: {

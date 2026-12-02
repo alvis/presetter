@@ -12,6 +12,10 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - sherlog
   - xception
+  - '@storybook/addon-a11y@11.0.0'
+  - '@storybook/addon-vitest@11.0.0'
+  - eslint-plugin-storybook@11.0.0
+  - storybook@11.0.0
 
 catalogs:
   build:
@@ -58,7 +62,7 @@ catalogs:
     eslint-plugin-no-secrets: ^2.3.0
     eslint-plugin-sonarjs: ^4.2.0
     eslint-plugin-unicorn: ^77.0.0
-    eslint-plugin-storybook: ^10.6.0
+    eslint-plugin-storybook: ^11.0.0
     typescript-eslint: ^8.71.0
     husky: ^9.0.0
     leasot: ^14.0.0
@@ -102,11 +106,11 @@ catalogs:
     '@types/yargs-parser': ^21.0.0
 
   storybook:
-    '@storybook/addon-a11y': ^10.0.0
-    '@storybook/addon-vitest': ^10.6.0
-    '@storybook/nextjs-vite': ^10.0.0
-    storybook: ^10.6.0
-    storybook-addon-pseudo-states: ^10.0.0
+    '@storybook/addon-a11y': ^11.0.0
+    '@storybook/addon-vitest': ^11.0.0
+    '@storybook/nextjs-vite': ^11.0.0
+    storybook: ^11.0.0
+    storybook-addon-pseudo-states: ^11.0.0
     storybook-addon-test-codegen: ^3.0.0
 
   testing:
