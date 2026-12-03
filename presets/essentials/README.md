@@ -706,6 +706,8 @@ npx presetter run changelog -- --unreleased --strip all                  # print
 npx presetter run changelog -- --bumped-version --output next-version    # write the next version, e.g. v2.1.0, to a file
 ```
 
+Each release in the changelog opens with a `💥 Breaking Changes` section when it has a breaking commit, marked by `!` after the type or scope, as in `feat(api)!:`, or by a `BREAKING CHANGE:` or `BREAKING-CHANGE:` footer. The entry shows the footer's first paragraph, or else the subject, and the commit appears only there, not again under its type. Skip rules, such as the one for `chore(release)` commits, never drop a breaking commit.
+
 `presetter run` prints its own progress on stdout as well, so a script that reads git-cliff's output, such as presetter's shared publish action, passes `--output` and reads that file. A repository with no `v*` tag yet starts at `v0.1.0`.
 
 ---
