@@ -1,14 +1,16 @@
 name: Code Coverage
 
+# measures the coverage of the commit under test, a push to main or a pull request's head, forks included; the job holds
+# a read-only token and no secret, and uploads nothing
 on:
   push:
     branches:
       - main
-  pull_request_target:
+  pull_request:
     branches:
       - main
 
-# the jobs only read the repository; the coverage upload authenticates with its own token
+# the job only reads the repository
 permissions:
   contents: read
 
@@ -20,17 +22,16 @@ jobs:
       - name: Code Checkout
         uses: actions/checkout@v7
         with:
+          # the pull request's head, the commit under test, rather than its merge commit; empty on push
+          ref: ${{ github.event.pull_request.head.sha }}
           # later steps run repository scripts, which must not be able to read the checkout token
           persist-credentials: false
       - name: Quality
-        # neither event is pull_request, so the unit suite always runs in full
         uses: ./.github/actions/quality
         with:
           checkout: false
-          typecheck-script: null
-          lint-test-script: null
-      - name: Coverage Upload
-        uses: qltysh/qlty-action/coverage@v1
-        with:
-          token: ${{ secrets.QLTY_COVERAGE_TOKEN }}
-          files: coverage/lcov.info
+          # coverage measures the whole suite, so a pull request runs in full, with no conflict gate to read it for
+          conflict-gate: false
+          changed-only: false
+          typecheck-script: ''
+          lint-test-script: ''

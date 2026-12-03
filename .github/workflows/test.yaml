@@ -31,7 +31,7 @@ jobs:
           checkout: false
           node-version: ${{ matrix.node }}
           # coverage and lint have their own workflows, so each leg only type checks and tests
-          coverage-test-by: null
-          lint-test-script: null
+          coverage-test-by: ''
+          lint-test-script: ''
       - name: Build
         run: pnpm run build
