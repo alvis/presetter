@@ -442,13 +442,15 @@ function git(root: string, cwd: string, ...args: string[]): string {
 }
 
 /**
- * create the environment of a scratch run: the stubs first on PATH and no git configuration or variables of the caller
+ * create the environment of a scratch run: the stubs first on PATH and none of the caller's git configuration, git variables or release variables (VERSION, PRERELEASE)
  * @param root the scratch root
  * @returns the environment
  */
 function createEnv(root: string): NodeJS.ProcessEnv {
   const inherited = Object.entries(process.env).filter(
-    ([key]) => !key.startsWith('GIT_') && key.toUpperCase() !== 'PATH',
+    ([key]) =>
+      !key.startsWith('GIT_') &&
+      !['PATH', 'VERSION', 'PRERELEASE'].includes(key.toUpperCase()),
   );
 
   return {

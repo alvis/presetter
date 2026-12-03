@@ -55,9 +55,8 @@ release:pr: >-
   git switch -q -C releases/next "origin/$B";
   V="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --bumped-version | sed "s/^v//")${P:+-$P}";
   if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then fail "v$V is already tagged, so pick another phase number"; fi;
-  export VERSION="$V";
-  presetter run release:changelog -- "$@";
-  presetter run release:prepare;
+  VERSION="$V" presetter run release:changelog -- "$@";
+  VERSION="$V" presetter run release:prepare;
   git add -A;
   git commit -q -m "chore(release): publish v$V";
   git push -q -f origin releases/next;
