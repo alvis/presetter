@@ -105,6 +105,26 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
       }
     });
 
+    it('should pass VERSION to release:changelog and release:prepare but not to git push, its hooks or gh', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { args: 'alpha.0' })).toEqual(SUCCEEDED);
+        expect(readLog(root, 'presetter.log')).toEqual([
+          '1.2.0-alpha.0|run release:changelog --',
+          '1.2.0-alpha.0|run release:prepare',
+        ]);
+        expect(readLog(root, 'env.log')).toEqual([
+          'gh auth status|unset|unset',
+          'pre-push|unset|unset',
+          'gh pr list|unset|unset',
+          'gh pr create|unset|unset',
+        ]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
     it('should replace the release commit and retitle the open Release PR on a rerun', () => {
       const root = createReleaseRepo('trunk');
 
@@ -347,7 +367,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
 });
 
 /**
- * create a scratch project on a `feature` branch with a bare `origin`, and stubs of git-cliff, presetter and gh
+ * create a scratch project on a `feature` branch with a bare `origin`, stubs of git-cliff, presetter and gh, and a pre-push hook; the hook and the gh stub log whether VERSION and PRERELEASE reach them
  * @param defaultBranch the default branch origin's HEAD names, or none to leave origin's HEAD unborn and work on main
  * @returns the scratch root holding `project`, `remote.git`, the stubs in `bin` and their logs
  */
@@ -372,6 +392,7 @@ function createReleaseRepo(defaultBranch?: string): string {
   writeExecutable(join(root, 'bin/gh'), [
     '#!/bin/sh',
     String.raw`printf "%s\n" "$*" >> "$LOGS/gh.log"`,
+    String.raw`printf "gh %s %s|%s|%s\n" "$1" "$2" "$(printenv VERSION || echo unset)" "$(printenv PRERELEASE || echo unset)" >> "$LOGS/env.log"`,
     'case "$1 $2" in',
     '  "auth status") [ -z "$GH_AUTH_EXIT" ] || exit "$GH_AUTH_EXIT";;',
     String.raw`  "pr list") printf "%s\n" "$OPEN_PR";;`,
@@ -396,6 +417,10 @@ function createReleaseRepo(defaultBranch?: string): string {
   git(root, 'project', 'remote', 'add', 'origin', '../remote.git');
   git(root, 'project', 'push', '-q', 'origin', branch);
   git(root, 'project', 'switch', '-q', '-c', 'feature');
+  writeExecutable(join(root, 'project/.git/hooks/pre-push'), [
+    '#!/bin/sh',
+    String.raw`printf "pre-push|%s|%s\n" "$(printenv VERSION || echo unset)" "$(printenv PRERELEASE || echo unset)" >> "$LOGS/env.log"`,
+  ]);
 
   return root;
 }
