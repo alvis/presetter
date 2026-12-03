@@ -11,7 +11,7 @@
 
 _Template-driven configuration management for TypeScript projects and monorepos_
 
-•   [Quick Start](#-quick-start)   •   [Monorepo Structure](#-monorepo-structure)   •   [Official Presets](#-official-presets)   •   [Usage](#-usage)   •
+•   [Quick Start](#-quick-start)   •   [Monorepo Structure](#-monorepo-structure)   •   [Official Presets](#-official-presets)   •   [Usage](#-usage)   •   [Continuous Integration](#-continuous-integration)   •
 
 </div>
 
@@ -333,6 +333,41 @@ run watch                    # Development mode
 run-s clean build test       # Sequential execution
 run-p lint test              # Parallel execution
 ```
+
+## 🚦 Continuous Integration
+
+Presetter also shares the CI it runs on. Call its reusable workflows from your own repository for a quality gate on every pull request and a publish on every merged Release PR:
+
+```yaml
+# .github/workflows/ci.yaml
+name: CI
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+
+jobs:
+  quality:
+    permissions:
+      contents: read
+      pull-requests: read
+    uses: alvis/presetter/.github/workflows/quality.yaml@v10.0.0
+
+  publish:
+    needs: quality
+    if: ${{ github.event_name == 'push' }}
+    permissions:
+      contents: write
+      pull-requests: read
+      id-token: write
+    uses: alvis/presetter/.github/workflows/publish.yaml@v10.0.0
+    secrets:
+      registry-tokens: https://registry.npmjs.org=${{ secrets.NPM_TOKEN }}
+```
+
+The publish job runs only for a merged Release PR, opened by `npm run release:pr`. [ACTIONS.md](ACTIONS.md) covers every input, the permissions each call needs, and setups for monorepos, private registries, GitHub releases and previews.
 
 ---
 

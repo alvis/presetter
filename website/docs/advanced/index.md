@@ -27,7 +27,7 @@ Optimize build times and resource usage.
 Strategies for efficient dependency handling.
 
 ### 🚀 Continuous Integration
-Run type checks, tests and lint in GitHub Actions with Presetter's shared quality gate. See [Continuous Integration](./continuous-integration.md).
+Run type checks, tests and lint, and publish your packages, in GitHub Actions with Presetter's shared quality gate and publish action. See [Continuous Integration](./continuous-integration.md).
 
 ## Architecture & Internals
 
