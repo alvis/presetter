@@ -30,9 +30,18 @@ release:notes: git-cliff --config $(git rev-parse --show-toplevel)/cliff.yaml --
 release:pr: >-
   sh -ec '
   fail() { echo "release:pr: $1" >&2; exit 1; };
+  A="";
   P="";
-  case "${1:-}" in -*|"") ;; *) P="$1"; shift;; esac;
+  V="";
+  case "${1:-}" in -*|"") ;; *) A="$1"; shift;; esac;
+  if printf "%s\n" "$A" | grep -Eq "^v?[0-9]+[.][0-9]+[.][0-9]+"; then
+  V="${A#v}";
+  case "$V" in *[!0-9A-Za-z.-]*) V="";; esac;
+  printf "%s\n" "$V" | grep -Eqx "(0|[1-9][0-9]*)[.](0|[1-9][0-9]*)[.](0|[1-9][0-9]*)(-(0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)([.](0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*)?" || fail "the version \"$A\" is not a semantic version such as 2.1.0 or v2.1.0-rc.0, and build metadata (+...) is not supported";
+  else
+  P="$A";
   case "$P" in *[!0-9A-Za-z.-]*) fail "the phase \"$P\" may only hold letters, digits, dots and hyphens";; esac;
+  fi;
   [ -z "$(git rev-parse --show-prefix)" ] || fail "run it from the repository root";
   [ -z "$(git status --porcelain)" ] || fail "it needs a clean working tree, untracked files included";
   PREVIOUS="$(git symbolic-ref --quiet --short HEAD || git rev-parse HEAD)";
@@ -53,8 +62,8 @@ release:pr: >-
   trap "exit 143" TERM;
   SWITCHED=1;
   git switch -q -C releases/next "origin/$B";
-  V="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --bumped-version | sed "s/^v//")${P:+-$P}";
-  if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then fail "v$V is already tagged, so pick another phase number"; fi;
+  if [ -z "$V" ]; then V="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --bumped-version | sed "s/^v//")${P:+-$P}"; fi;
+  if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then fail "v$V is already tagged, so pick another version or phase number"; fi;
   VERSION="$V" presetter run release:changelog -- "$@";
   VERSION="$V" presetter run release:prepare;
   git add -A;
