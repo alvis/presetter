@@ -55,24 +55,35 @@ release:pr: >-
   B="${B:-main}";
   git fetch -q --tags origin "$B";
   SWITCHED="";
-  restore() { S=$?; trap - EXIT; if [ -n "$SWITCHED" ]; then git reset -q --hard && git clean -q -fd && git checkout -q "$PREVIOUS" || S=1; fi; exit "$S"; };
+  BODY="";
+  restore() { S=$?; trap - EXIT; [ -z "$BODY" ] || rm -f "$BODY"; if [ -n "$SWITCHED" ]; then git reset -q --hard && git clean -q -fd && git checkout -q "$PREVIOUS" || S=1; fi; exit "$S"; };
   trap restore EXIT;
   trap "exit 129" HUP;
   trap "exit 130" INT;
   trap "exit 143" TERM;
   SWITCHED=1;
   git switch -q -C releases/next "origin/$B";
+  presetter bootstrap >/dev/null;
+  if [ -n "$(git status --porcelain)" ]; then git status --short >&2; fail "presetter bootstrap changed the files above, so commit its regenerated output on $B first"; fi;
   if [ -z "$V" ]; then V="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --bumped-version | sed "s/^v//")${P:+-$P}"; fi;
   if git ls-remote --exit-code --tags origin "refs/tags/v$V" >/dev/null; then fail "v$V is already tagged, so pick another version or phase number"; fi;
+  NOTES="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --unreleased --tag "v$V" --strip all)";
+  BODY="$(mktemp)";
+  {
+  printf "%s\n\n" "Prepares v$V: sets each released package to $V and updates its CHANGELOG.md.";
+  printf "%s\n\n" "**To publish:** merge this PR, then publish a GitHub release tagged \`v$V\` on the merge commit, or, if your publish workflow runs on push, merging publishes it.";
+  if [ "${#NOTES}" -le 64000 ]; then printf "%s\n" "$NOTES";
+  else printf "%s\n" "$NOTES" | awk -v max=64000 "{ n += length(\$0) + 1; if (n > max) exit; print }"; printf "\n%s\n" "_The changelog is cut here to fit the PR body limit, so see CHANGELOG.md for the rest._";
+  fi;
+  } > "$BODY";
   VERSION="$V" presetter run release:changelog -- "$@";
   VERSION="$V" presetter run release:prepare;
   git add -A;
   git commit -q -m "chore(release): publish v$V";
   git push -q -f origin releases/next;
   N="$(gh pr list --head releases/next --state open --json number,isCrossRepository --jq "map(select(.isCrossRepository|not))[0].number // empty")";
-  BODY="Merging this publishes v$V when your publish workflow runs on push; if you publish from GitHub releases, publish the release for v$V after merging.";
-  if [ -n "$N" ]; then gh pr edit "$N" --title "chore(release): publish v$V" --body "$BODY";
-  else gh pr create --base "$B" --head releases/next --title "chore(release): publish v$V" --body "$BODY";
+  if [ -n "$N" ]; then gh pr edit "$N" --title "chore(release): publish v$V" --body-file "$BODY";
+  else gh pr create --base "$B" --head releases/next --title "chore(release): publish v$V" --body-file "$BODY";
   fi
   ' --
 setup: run-p setup:*
