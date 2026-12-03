@@ -286,7 +286,7 @@ vitest --project='*:INT'
 **After**:
 
 ```bash
-npm run test:int
+npx presetter run test:int
 # or by hand: vitest --project=INT --project='*(INT)'
 ```
 

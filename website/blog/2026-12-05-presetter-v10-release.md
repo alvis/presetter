@@ -17,7 +17,7 @@ Presetter v10 is out, and it moves your whole toolchain up a generation in one b
 - **tsrs builds** with a single `tsc-alias` pass. `tsc-esm-fix` is gone.
 - **A Stricli CLI** that rejects unknown flags, and the return of `presetter use`.
 - **`pre` and `post` hooks** around every task, nested ones included.
-- **Shared GitHub workflows and actions** to check and publish any Presetter project.
+- **Shared GitHub workflows and actions** to check and publish any pnpm-based Presetter project.
 - **`release:pr`** in every project, with explicit versions and breaking changes at the top of the changelog.
 - **Node.js** `^22.13.0 || ^24.0.0 || >=26.0.0`.
 
@@ -48,9 +48,9 @@ Most upgrades come down to a rename:
 Essentials defines `UNIT`, `INT` and `E2E` projects, plus `STO` with the Storybook preset. The file name decides where a test runs: `foo.spec.ts` is a unit test, `foo.int.spec.ts` an integration test and `foo.e2e.spec.ts` an end-to-end test.
 
 ```bash
-npm run test       # UNIT
-npm run test:int   # INT
-npm run test:e2e   # E2E
+npm run test                 # UNIT
+npx presetter run test:int   # INT
+npx presetter run test:e2e   # E2E
 ```
 
 Setup files join their project by name alone:
@@ -134,7 +134,7 @@ npx presetter use @presetter/preset-esm
 
 ### Shared quality and publish workflows
 
-**What you get:** the CI that checks and publishes Presetter, ready for your project.
+**What you get:** the CI that checks and publishes Presetter, ready for your pnpm project.
 
 - The **quality** workflow and action type check, test and lint. On a pull request, they first fail on a merge conflict anywhere in the stack, then test and lint only what changed.
 - The **publish** workflow and action publish every public package of a standalone project or monorepo. They release a merged Release PR, publish preview builds, or republish a version in place.
@@ -157,13 +157,15 @@ jobs:
 The essentials preset now provides `release:pr`. It computes the next version with git-cliff unless you name one, writes the changelog, runs your optional `release:prepare` hook for anything else that must carry the version, then opens or updates the Release PR. In a monorepo, the monorepo preset moves every tracked package to that one version.
 
 ```bash
-npm run release:pr                 # next version, e.g. v2.1.0
-npm run release:pr -- beta.0       # prerelease, e.g. v2.1.0-beta.0
-npm run release:pr -- 3.0.0        # exactly v3.0.0
-npm run release:pr -- v3.0.0-rc.0  # exactly v3.0.0-rc.0
+npx presetter run release:pr                 # next version, e.g. v2.1.0
+npx presetter run release:pr -- beta.0       # prerelease, e.g. v2.1.0-beta.0
+npx presetter run release:pr -- 3.0.0        # exactly v3.0.0
+npx presetter run release:pr -- v3.0.0-rc.0  # exactly v3.0.0-rc.0
 ```
 
-Each release in the generated changelog now opens with a **💥 Breaking Changes** section, for every commit marked with `!` or a `BREAKING CHANGE` footer. And the new `changelog` script runs the git-cliff that essentials brings, so your project doesn't need its own:
+Prefer `npm run release:pr`? Add a `"release:pr": "run release:pr --"` delegate to `package.json`, as the [essentials preset page](/docs/presets/foundation/essentials#run-releasepr) shows.
+
+When a release has a commit marked with `!` or a `BREAKING CHANGE` footer, its changelog now opens with a **💥 Breaking Changes** section, and that commit isn't repeated under its type. And the new `changelog` script runs the git-cliff that essentials brings, so your project doesn't need its own:
 
 ```bash
 npx presetter run changelog -- --unreleased --strip all
