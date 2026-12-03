@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # simulates the quality action's scripts locally, with no runner and no network:
 # the conflict gate against a fake GitHub API, the change scope against a throwaway repository with a pull request stack,
-# the arguments run-test.sh hands pnpm, the pnpm version the Lockfile Detection step picks, and the caches a
-# pull_request_target run never saves
+# the arguments run-test.sh hands pnpm, the registry auth and install step against fake OIDC and registry endpoints,
+# the pnpm version the Lockfile Detection step picks, and the caches a pull_request_target run never saves
 #
 # usage: bash .github/actions/quality/spec/simulate.sh
 # output: one line per case, then a summary; exits 1 when any case fails
@@ -39,17 +39,21 @@ output() { sed -n "s/^$1=//p" "$GITHUB_OUTPUT"; }
 
 # curl answers from $FIXTURES: the API path, with every non-alphanumeric character as `_`, names a file whose first line
 # is the HTTP status and the rest the body; `<name>.<n>` answers the n-th request for a path, for polling; a status of
-# `curl-exit-<n>` makes curl itself fail with that exit code; request headers go to $FIXTURES/headers
+# `curl-exit-<n>` makes curl itself fail with that exit code; with -f, a status of 400 or more fails as exit 22;
+# request headers go to $FIXTURES/headers and -X methods to $FIXTURES/methods
 cat > "$sandbox/bin/curl" << 'EOF'
 #!/usr/bin/env bash
 out=/dev/stdout
 format=""
+fail=""
 while [ $# -gt 0 ]; do
   case "$1" in
     -o) out="$2"; shift ;;
     -w) format="$2"; shift ;;
     -H) echo "$2" >> "$FIXTURES/headers"; shift ;;
+    -X) echo "$2" >> "$FIXTURES/methods"; shift ;;
     --max-time | --retry) shift ;;
+    -f*) fail=1 ;;
     http*) url="$1" ;;
   esac
   shift
@@ -66,14 +70,27 @@ case "$status" in curl-exit-*)
   exit "${status#curl-exit-}"
   ;;
 esac
+# like curl -f: an HTTP error prints nothing and exits 22
+if [ -n "$fail" ] && [ "$status" -ge 400 ]; then
+  : > "$out"
+  exit 22
+fi
 [ -n "$format" ] && printf '%s' "${format//'%{http_code}'/$status}"
 exit 0
 EOF
 
-# pnpm records its arguments, one per line, so the simulation sees exactly what a script would receive
+# pnpm records its arguments, one per line, so the simulation sees exactly what a script would receive; with PNPM_ENV
+# set, it also records the npmrc names and token variables it inherits, copies the npmrc they point at, and copies the
+# raw REGISTRY_TOKENS list to $PNPM_ENV.raw when it inherits one
 cat > "$sandbox/bin/pnpm" << 'EOF'
 #!/usr/bin/env bash
 printf '%s\n' "$@" > "$PNPM_ARGS"
+if [ -n "${PNPM_ENV:-}" ]; then
+  env | grep -E '^(pnpm_config_npmrc_auth_file|pnpm_config_userconfig|npm_config_userconfig|NPM_CONFIG_USERCONFIG|REGISTRY_TOKEN_[0-9]+)=' \
+    | sort > "$PNPM_ENV"
+  if [ -f "${npm_config_userconfig:-}" ]; then cp "$npm_config_userconfig" "$PNPM_ENV.npmrc"; fi
+  if [ -n "${REGISTRY_TOKENS+set}" ]; then printf '%s\n' "$REGISTRY_TOKENS" > "$PNPM_ENV.raw"; fi
+fi
 EOF
 chmod +x "$sandbox/bin/curl" "$sandbox/bin/pnpm"
 
@@ -343,6 +360,222 @@ expect "args: lint gets the changed files, with a leading - guarded" \
   "$(run SCRIPT=lint ARGS=--fix CHANGED_FILES=$'src/a.ts\n-b.ts')" \
   "run lint -- src/a.ts ./-b.ts --fix "
 
+# --- registry auth and install ------------------------------------------------------------------------------------
+
+# the step's own run block, so the simulation also covers how it loads ../shared/registry-auth.sh
+step=$(awk '
+  /^    - name: Registry Auth and Dependencies Install$/ { found = 1; next }
+  found && /^      run: \|$/ { body = 1; next }
+  body && /^$/ { print; next }
+  body && /^        / { print substr($0, 9); next }
+  body { exit }
+' "$action/action.yaml")
+shared="$(cd "$action/../shared" && pwd)"
+home="$sandbox/home"
+runner_temp="$sandbox/runner-temp"
+mkdir -p "$home" "$runner_temp"
+# a seed without a trailing newline, as setup-node writes it
+printf 'registry=https://npm.test/' > "$home/.npmrc"
+oidc='https://oidc.test/token?api-version=2.0'
+
+# install [<env>...]: runs the step as the runner would, in a fresh API fixture, into $log; npmrc and npmrc_env then read
+# the npmrc and the npmrc names and tokens pnpm inherited
+install() {
+  : > "$PNPM_ARGS"
+  export PNPM_ENV="$FIXTURES/pnpm-env"
+  rm -f "$PNPM_ENV" "$PNPM_ENV.npmrc" "$PNPM_ENV.raw"
+  status=0
+  env -u ACTIONS_ID_TOKEN_REQUEST_URL -u ACTIONS_ID_TOKEN_REQUEST_TOKEN -u pnpm_config_npmrc_auth_file \
+    -u pnpm_config_userconfig -u npm_config_userconfig -u NPM_CONFIG_USERCONFIG \
+    PATH="$sandbox/bin:$PATH" HOME="$home" RUNNER_TEMP="$runner_temp" GITHUB_ACTION_PATH="$action" \
+    REGISTRIES='' OIDC_PATH='' OIDC_AUDIENCE='{origin}' REGISTRY_TOKENS='' FROZEN=--frozen-lockfile INSTALL_ARGS='' "$@" \
+    bash --noprofile --norc -eo pipefail -c "$step" > "$log" 2>&1 || status=$?
+}
+npmrc() { if [ -f "$PNPM_ENV.npmrc" ]; then tr '\n' ' ' < "$PNPM_ENV.npmrc"; fi; }
+# npmrc_env: `npmrc=one` when all four npmrc names pnpm reads point at one file (`npmrc=<names>/<paths>` otherwise,
+# nothing when none is set), then the tokens
+npmrc_env() {
+  local names paths
+  names=$(grep -vc '^REGISTRY_TOKEN_' "$PNPM_ENV")
+  paths=$(grep -v '^REGISTRY_TOKEN_' "$PNPM_ENV" | cut -d = -f 2- | sort -u | grep -c .)
+  if [ "$names/$paths" = 4/1 ]; then printf 'npmrc=one '; elif [ "$names" -gt 0 ]; then printf 'npmrc=%s ' "$names/$paths"; fi
+  grep '^REGISTRY_TOKEN_' "$PNPM_ENV" | tr '\n' ' '
+}
+# leftovers: what the step left in its temporary directory
+leftovers() { find "$runner_temp" -type f | wc -l | tr -d ' '; }
+tokens="REGISTRY_TOKENS=https://npm.test=fake-npm-token"
+
+fresh auth-none
+install INSTALL_ARGS='--child-concurrency 4'
+expect "auth: no registries installs with pnpm's own config" \
+  "$status $(tr '\n' ' ' < "$PNPM_ARGS")[$(npmrc_env)] $(grep -c '::' "$log")" \
+  "0 install --frozen-lockfile --prefer-offline --child-concurrency 4 [] 0"
+
+fresh auth-tokens
+install REGISTRIES=$'https://npm.test/\r\n\r\nhttps://private.test:4873/sub' \
+  REGISTRY_TOKENS=$'https://other.test=fake-other-token\r\nhttps://npm.test=fake-npm-token\r\nhttps://private.test:4873/sub/=fake-private-token'
+expect "auth: each registry gets its own token, with or without a trailing slash" "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-npm-token REGISTRY_TOKEN_2=fake-private-token "
+# shellcheck disable=SC2016
+expect "auth: the npmrc keeps the seed on its own line and holds only token references" "$(npmrc)" \
+  'registry=https://npm.test/ //npm.test/:_authToken=${REGISTRY_TOKEN_1} //private.test:4873/sub/:_authToken=${REGISTRY_TOKEN_2} '
+logged "auth: the method is logged" 'private.test:4873/sub: authenticated via registry-tokens'
+logged "auth: the token is masked" '::add-mask::fake-npm-token'
+expect "auth: the temporary npmrc is removed when the step ends, and the user's is untouched" \
+  "$(leftovers) $(ls -A "$home") $(cat "$home/.npmrc")" "0 .npmrc registry=https://npm.test/"
+expect "auth: install runs after auth" "$(head -n 1 "$PNPM_ARGS")" "install"
+expect "auth: the raw token list is unset before install runs" "$([ -e "$PNPM_ENV.raw" ] && echo inherited || echo unset)" "unset"
+expect "auth: install gets registry-tokens only when registries lists a registry" \
+  "$(grep -c "^        REGISTRY_TOKENS: \${{ inputs.registries != '' && inputs.registry-tokens || '' }}$" "$action/action.yaml")" "1"
+
+fresh auth-oidc
+route "$oidc&audience=https%3A%2F%2Fnpm.test" 200 '{"value":"fake-id-token"}'
+route https://npm.test/-/whoami 200 '{"username":"ci"}'
+install REGISTRIES=https://npm.test ACTIONS_ID_TOKEN_REQUEST_URL="$oidc" ACTIONS_ID_TOKEN_REQUEST_TOKEN=fake-request-token "$tokens"
+expect "auth: an ID token the registry's whoami accepts is used directly" "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-id-token "
+logged "auth: the direct OIDC method is logged" 'npm.test: authenticated via OIDC ID token'
+logged "auth: the ID token is masked" '::add-mask::fake-id-token'
+expect "auth: whoami gets the ID token as a bearer" "$(grep -c 'Authorization: Bearer fake-id-token' "$FIXTURES/headers")" "1"
+
+fresh auth-oidc-rejected
+route "$oidc&audience=https%3A%2F%2Fnpm.test" 200 '{"value":"fake-id-token"}'
+route https://npm.test/-/whoami 401 '{"error":"unauthorized"}'
+install REGISTRIES=https://npm.test ACTIONS_ID_TOKEN_REQUEST_URL="$oidc" "$tokens"
+expect "auth: an ID token whoami rejects falls back to the token" "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-npm-token "
+logged "auth: the rejection is noted" '::notice::npm.test: OIDC rejected by registry, falling back to token'
+
+fresh auth-exchange
+route "$oidc&audience=npm.test" 200 '{"value":"fake-id-token"}'
+route https://npm.test/-/oidc/token 200 '{"token":"fake-exchanged-token"}'
+install REGISTRIES='https://npm.test oidc-path=/-/oidc/token audience={host}' ACTIONS_ID_TOKEN_REQUEST_URL="$oidc" "$tokens"
+expect "auth: a per-registry exchange path and audience trade the ID token" \
+  "$status $(npmrc_env)$(cat "$FIXTURES/methods") $(requested whoami)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-exchanged-token POST 0"
+logged "auth: the exchange method is logged" 'npm.test: authenticated via OIDC exchange'
+logged "auth: the exchanged token is masked" '::add-mask::fake-exchanged-token'
+
+fresh auth-anonymous
+install REGISTRIES='https://npm.test bogus=1' ACTIONS_ID_TOKEN_REQUEST_URL="$oidc"
+expect "auth: no OIDC and no token still installs, with no auth line" "$status $(npmrc_env)[$(npmrc)]" \
+  "0 npmrc=one [registry=https://npm.test/ ]"
+logged "auth: an unknown registry option warns" '::warning::npm.test: ignoring unknown registry option bogus=1'
+logged "auth: an unavailable ID token is noted" '::notice::npm.test: OIDC token unavailable, falling back to token'
+logged "auth: the anonymous install warns" '::warning::npm.test: no OIDC and no token; installing anonymously'
+
+# oidc=off: straight to the token, even where OIDC would have worked
+fresh auth-oidc-off
+route "$oidc&audience=https%3A%2F%2Fnpm.test" 200 '{"value":"fake-id-token"}'
+route https://npm.test/-/whoami 200 '{"username":"ci"}'
+install REGISTRIES='https://npm.test oidc=off' ACTIONS_ID_TOKEN_REQUEST_URL="$oidc" "$tokens"
+expect "auth: oidc=off takes the token without fetching an ID token or probing whoami" \
+  "$status $(npmrc_env)$(requested .)" "0 npmrc=one REGISTRY_TOKEN_1=fake-npm-token 0"
+logged "auth: oidc=off logs the token method" 'npm.test: authenticated via registry-tokens'
+unlogged "auth: oidc=off is a known option" 'ignoring unknown registry option'
+unlogged "auth: oidc=off notes no OIDC fallback" '::notice::'
+
+fresh auth-oidc-off-anonymous
+install REGISTRIES='https://npm.test oidc=off' ACTIONS_ID_TOKEN_REQUEST_URL="$oidc"
+expect "auth: oidc=off with no token stays anonymous, with no auth line and no request" \
+  "$status $(npmrc_env)[$(npmrc)] $(requested .)" "0 npmrc=one [registry=https://npm.test/ ] 0"
+logged "auth: oidc=off with no token warns" '::warning::npm.test: OIDC off and no token; continuing anonymously'
+
+fresh auth-oidc-off-mixed
+route "$oidc&audience=https%3A%2F%2Fprivate.test" 200 '{"value":"fake-id-token"}'
+route https://private.test/-/whoami 200 '{"username":"ci"}'
+install REGISTRIES=$'https://npm.test oidc=off audience={host}\nhttps://private.test' ACTIONS_ID_TOKEN_REQUEST_URL="$oidc" "$tokens"
+expect "auth: oidc=off turns OIDC off for its own line only" \
+  "$status $(npmrc_env)$(requested npm_test) $(requested private_test)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-npm-token REGISTRY_TOKEN_2=fake-id-token 0 2"
+
+# W7: a key is an origin or a URL with a path, compared normalised, and covers every registry under it
+fresh auth-token-keys
+install REGISTRIES=$'https://registry.test/npm/private\nhttps://npm.test\nhttps://registry.test/npmx' \
+  REGISTRY_TOKENS=$'https://REGISTRY.test=fake-origin-token\nHTTPS://Npm.Test:443/=fake-npm-token'
+expect "auth: an origin key covers a registry with a path, and a key's case and default port never matter" \
+  "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-origin-token REGISTRY_TOKEN_2=fake-npm-token REGISTRY_TOKEN_3=fake-origin-token "
+fresh auth-token-longest
+install REGISTRIES=$'https://registry.test/npm/private\nhttps://registry.test/npmx\nhttps://registry.test/other' \
+  REGISTRY_TOKENS=$'https://registry.test/npm=fake-path-token\nhttps://registry.test=fake-origin-token\nhttps://registry.test/npm/private/=fake-exact-token'
+expect "auth: the longest matching key wins, whatever its order, and a path key covers only paths under it" \
+  "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-exact-token REGISTRY_TOKEN_2=fake-origin-token REGISTRY_TOKEN_3=fake-origin-token "
+fresh auth-token-path-only
+install REGISTRIES=$'https://registry.test/npmx\nhttps://registry.test\nhttps://other.test/npm' \
+  REGISTRY_TOKENS=$'https://registry.test/npm=fake-path-token\nhttps://other.test=fake-other-token'
+expect "auth: a path key never covers a sibling path or its own origin" "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_3=fake-other-token "
+logged "auth: a registry no key covers stays anonymous" '::warning::registry.test/npmx: no OIDC and no token; installing anonymously'
+# the helpers the auth loads: kept for a caller that had them, gone for one that had not
+fresh auth-helpers
+# shellcheck disable=SC2016
+env -u ACTIONS_ID_TOKEN_REQUEST_URL PATH="$sandbox/bin:$PATH" HOME="$home" RUNNER_TEMP="$runner_temp" GITHUB_ACTION_PATH="$action" \
+  bash --noprofile --norc -eo pipefail -c '
+    auth=$(tr -d "\r" < "$1")
+    REGISTRIES=https://a.test REGISTRY_TOKENS=https://a.test=fake-a-token
+    eval "$auth"
+    echo "bare: $(declare -F | grep -c " registry_" || true)"
+    lib=$(tr -d "\r" < "$GITHUB_ACTION_PATH/../shared/registry-url.sh")
+    eval "$lib"
+    eval "$auth"
+    echo "loaded: $(declare -F | awk "/ registry_/ { print \$3 }" | tr "\n" " ")"
+  ' helpers "$shared/registry-auth.sh" > "$log" 2>&1 && status=0 || status=$?
+expect "auth: the auth leaves no helper behind, and keeps the ones its caller loaded" \
+  "$status $(sed -nE 's/^(bare|loaded): /\1=/p' "$log" | tr '\n' ' ')" \
+  "0 bare=0 loaded=registry_is_npmjs registry_normalize  "
+
+# a Windows checkout with core.autocrlf=true
+fresh auth-crlf
+mkdir -p "$sandbox/crlf/quality" "$sandbox/crlf/shared"
+for file in registry-auth.sh registry-url.sh; do sed $'s/$/\r/' "$shared/$file" > "$sandbox/crlf/shared/$file"; done
+install GITHUB_ACTION_PATH="$sandbox/crlf/quality" REGISTRIES=https://npm.test "$tokens"
+expect "auth: a CRLF checkout of the shared scripts still authenticates" "$status $(npmrc_env)" \
+  "0 npmrc=one REGISTRY_TOKEN_1=fake-npm-token "
+
+fresh auth-missing
+mkdir -p "$sandbox/lone/quality"
+install GITHUB_ACTION_PATH="$sandbox/lone/quality" REGISTRIES=https://npm.test "$tokens"
+expect "auth: a missing shared script fails the step before install" "$([ "$status" -ne 0 ] && echo failed) [$(cat "$PNPM_ARGS")]" "failed []"
+
+# a later step, such as a publish, sourcing the script again in its own shell, or twice in one
+fresh auth-twice
+: > "$PNPM_ARGS"
+export PNPM_ENV="$FIXTURES/pnpm-env"
+# shellcheck disable=SC2016
+env -u pnpm_config_npmrc_auth_file -u pnpm_config_userconfig -u npm_config_userconfig -u NPM_CONFIG_USERCONFIG \
+  -u ACTIONS_ID_TOKEN_REQUEST_URL PATH="$sandbox/bin:$PATH" HOME="$home" RUNNER_TEMP="$runner_temp" \
+  GITHUB_ACTION_PATH="$action" bash --noprofile --norc -eo pipefail -c '
+    set -uo pipefail
+    auth=$(tr -d "\r" < "$1")
+    REGISTRIES=https://a.test REGISTRY_TOKENS=https://a.test=fake-a-token
+    eval "$auth"
+    REGISTRIES=https://b.test REGISTRY_TOKENS=https://b.test=fake-b-token
+    eval "$auth"
+    pnpm publish
+  ' twice "$shared/registry-auth.sh" > "$log" 2>&1 && status=0 || status=$?
+# shellcheck disable=SC2016
+expect "auth: sourcing twice in one shell layers both registries" "$status $(npmrc_env)[$(npmrc)]" \
+  '0 npmrc=one REGISTRY_TOKEN_1=fake-a-token REGISTRY_TOKEN_2=fake-b-token [registry=https://npm.test/ //a.test/:_authToken=${REGISTRY_TOKEN_1}  //b.test/:_authToken=${REGISTRY_TOKEN_2} ]'
+expect "auth: sourcing twice leaves no temporary npmrc behind" "$(leftovers)" "0"
+
+# W9: the inputs a reusable workflow passes through as '' take their defaults
+# shellcheck disable=SC2016
+expect "W9 action.yaml: checkout '' checks out, as only 'false' skips it" \
+  "$(awk '/^    - name: Code Checkout$/ { on = 1; next } on && /^      if: / { print; exit }' "$action/action.yaml")" \
+  "      if: \${{ inputs.checkout != 'false' }}"
+# shellcheck disable=SC2016
+expect "W9 action.yaml: registry-oidc-audience '' takes {origin}" \
+  "$(grep -cxF "        OIDC_AUDIENCE: \${{ inputs.registry-oidc-audience || '{origin}' }}" "$action/action.yaml")" "1"
+# shellcheck disable=SC2016
+expect "W9 quality.yaml: runner '' runs on ubuntu-latest" \
+  "$(grep -cF "&& fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}" "$action/../../workflows/quality.yaml")" "1"
+
+leaked=$(cat "$sandbox"/api-auth-*/log | grep -F -- fake- | grep -cv '^::add-mask::' || true)
+stored=$(cat "$sandbox"/api-auth-*/pnpm-env.npmrc | grep -cF -- fake- || true)
+expect "auth: tokens reach the log only to be masked, and the npmrc never" "$leaked $stored" "0 0"
+
 # --- pnpm version -------------------------------------------------------------------------------------------------
 
 # the Lockfile Detection step's own run block, so the simulation also covers how it loads ../shared/pnpm-version.sh
@@ -391,7 +624,6 @@ expect "cache: the tool cache is never saved on pull_request_target" "$(conditio
 # shellcheck disable=SC2016
 expect "cache: nor is the pnpm store" \
   "$(grep -cxF "        save-cache: \${{ github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
-
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

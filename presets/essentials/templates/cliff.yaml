@@ -27,6 +27,10 @@ changelog:
 
   trim: true
 
+bump:
+  # the version --bumped-version gives a repository with no tag matching git.tag_pattern yet
+  initial_tag: v0.1.0
+
 git:
   # stable tags only, so prerelease tags neither cap the bumped version nor split the changelog
   tag_pattern: '^v[0-9]+\.[0-9]+\.[0-9]+$'

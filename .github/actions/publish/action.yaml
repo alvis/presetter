@@ -1,0 +1,199 @@
+name: Publish
+description: pnpm publish for standalone and monorepo projects; every public package, as a versioned release, a preview, or an in-place republish
+
+# callers own the job: triggers, runs-on, concurrency, permissions and timeouts, and gate release mode on the commit
+# title `chore(release): publish v`; release mode and a github-release preview need `contents: write`, and release
+# mode `pull-requests: read`; `id-token: write` lets each registry try OIDC (and npmjs trusted publishing) first
+# tag mode (release-tag set) publishes a GitHub release a maintainer already published instead: no title gate, and no
+# `pull-requests: read`
+# every input is a string, and '' means its default, so a reusable workflow can pass each one through; the exceptions
+# are the inputs where '' has a meaning of its own: build-script and test-script skip their step, and publish-registry
+# resolves the registry per package
+inputs:
+  mode:
+    description: 'release publishes the version of a merged Release PR, tags it and writes the GitHub release; preview publishes <next>[-<phase>]-<date>-<sha> to preview-target; republish unpublishes and republishes each package in place under its current version, refusing any package that resolves to registry.npmjs.org'
+    default: release
+  phase:
+    description: 'none | alpha | beta | rc | next: the phase of a preview, which is also its dist-tag on a registry (next for none); in release mode, the dist-tag of a prerelease version (none derives it from the version); in republish mode, the dist-tag (none keeps latest)'
+    default: none
+  preview-target:
+    description: "github-release attaches tarballs to a GitHub prerelease; registry publishes them to each package's registry"
+    default: github-release
+  publish-registry:
+    description: "registry every package publishes to; empty resolves it per package: publishConfig.registry, then the package's @scope:registry, then registry= from the root or user .npmrc, then the only origin in `registries`, then https://registry.npmjs.org; a repository that lists one private registry in `registries` only for installs, with no publish registry configured, would publish its public packages there, so it sets this; a registry that pnpm would not pick on its own (this input, or the only origin in `registries`) is pinned by editing the package's package.json publishConfig.registry in place and left there, so with checkout: false later steps of the calling job see the edited manifests"
+    default: ''
+  github-release:
+    description: release mode writes the GitHub release from the changelog; false skips it
+    default: 'true'
+  release-tag:
+    description: 'v* tag of a GitHub release already published, e.g. github.event.release.tag_name, which switches on tag mode; release mode then checks that the tag is on the checked-out commit and that every public package carries its version, publishes to the registry (latest for a plain version, the phase dist-tag for a suffixed one) and rewrites the release note unless git-cliff lists no commits for it, with no Release PR check and no tag push; a stable version prunes every published prerelease up to it, and releases/next is deleted only while it carries the version; preview mode needs a suffixed version whose core is at or above that of the root package.json version, packs tarballs at that version and uploads them to that release, rewriting its note likewise; republish rejects it; empty keeps the Release PR flow and the dated preview'
+    default: ''
+  dry-run:
+    description: print what would happen and publish with pnpm publish --dry-run; no tag, GitHub release, unpublish or branch delete
+    default: 'false'
+  checkout:
+    description: "check out the repository first, with its full history (release mode compares trees, preview reads the tags) and no stored credentials; set false when an earlier step already did, keeping in mind that the publish edits package.json files in place (see publish-registry, and a preview's version)"
+    default: 'true'
+  ref:
+    description: ref to check out; empty takes the commit of the triggering event
+    default: ''
+  node-version:
+    description: pnpm runtime selector, e.g. lts or 24
+    default: lts
+  registries:
+    description: 'registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>] [oidc=off]`; each tries OIDC first (oidc=off skips it) and falls back to its token; install authenticates only these, and publish these plus every registry a package publishes to, npmjs there with oidc=off as pnpm does trusted publishing itself'
+    default: ''
+  registry-oidc-path:
+    description: path on each registry that trades a GitHub OIDC token for a token, e.g. /-/oidc/token; empty presents the OIDC token itself, once <origin>/-/whoami accepts it
+    default: ''
+  registry-oidc-audience:
+    description: 'audience of the GitHub OIDC token; {origin} is the registry origin and {host} its hostname without port'
+    default: '{origin}'
+  registry-tokens:
+    description: "fallback tokens as <key>=<token> lines, the key an origin or a URL with a path that covers every registry under it (the longest key wins), e.g. for a package's first npmjs publish, which trusted publishing cannot do; install receives them only when `registries` is set, so leave `registries` empty to keep a publish-only token off the install step; pass from secrets"
+    default: ''
+  install-args:
+    description: extra pnpm install arguments, e.g. --child-concurrency 4
+    default: ''
+  build-script:
+    description: package script that builds before publishing; null or empty skips
+    default: build
+  test-script:
+    description: package script that tests before publishing; null or empty skips
+    default: test
+
+runs:
+  using: composite
+  steps:
+    - name: Input Validation
+      shell: bash
+      env:
+        MODE: ${{ inputs.mode || 'release' }}
+        PHASE: ${{ inputs.phase || 'none' }}
+        PREVIEW_TARGET: ${{ inputs.preview-target || 'github-release' }}
+        PUBLISH_REGISTRY: ${{ inputs.publish-registry }}
+        GH_RELEASE: ${{ inputs.github-release || 'true' }}
+        DRY_RUN: ${{ inputs.dry-run || 'false' }}
+        CHECKOUT: ${{ inputs.checkout || 'true' }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+      run: |
+        # NOTE: Windows runners check out with core.autocrlf=true, so the scripts may arrive with CRLF endings; strip
+        # the carriage returns before bash parses them (the assignment fails the step if the script cannot be read)
+        script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/validate.sh")
+        bash -c "$script" validate.sh
+
+    - name: Code Checkout
+      if: ${{ inputs.checkout != 'false' }}
+      uses: actions/checkout@v7
+      with:
+        ref: ${{ inputs.ref }}
+        # git-cliff needs the history and tags for the preview version, and release mode compares trees
+        fetch-depth: 0
+        # install and build run dependency scripts, which must never read a write token from .git/config; release mode
+        # authenticates each command that reaches origin on its own
+        persist-credentials: false
+
+    - id: lockfile
+      name: Lockfile Detection
+      shell: bash
+      run: |
+        if [ -f pnpm-lock.yaml ]; then
+          echo "frozen=--frozen-lockfile" >> "$GITHUB_OUTPUT"
+        else
+          echo "frozen=" >> "$GITHUB_OUTPUT"
+        fi
+        # the pnpm version, shared with the quality action: pnpm 11 only for a project whose package.json pins none
+        script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/../shared/pnpm-version.sh")
+        bash -c "$script" pnpm-version.sh
+
+    - name: Setup pnpm and Node.js
+      uses: pnpm/setup@v3
+      with:
+        version: ${{ steps.lockfile.outputs.pnpm-version }}
+        runtime: node@${{ inputs.node-version || 'lts' }}
+        # no store cache, in any mode: a cache entry any default-branch run could have written must never reach a job
+        # that holds id-token: write and contents: write
+        cache: false
+        install: false
+
+    # auth and install share one step, so the tokens live only in this step's environment and its temporary npmrc;
+    # install authenticates only `registries`, so a publish-only token never reaches the lifecycle scripts it runs
+    - name: Registry Auth and Dependencies Install
+      shell: bash
+      env:
+        REGISTRIES: ${{ inputs.registries }}
+        OIDC_PATH: ${{ inputs.registry-oidc-path }}
+        OIDC_AUDIENCE: ${{ inputs.registry-oidc-audience || '{origin}' }}
+        REGISTRY_TOKENS: ${{ inputs.registries != '' && inputs.registry-tokens || '' }}
+        FROZEN: ${{ steps.lockfile.outputs.frozen }}
+        INSTALL_ARGS: ${{ inputs.install-args }}
+      run: |
+        # github's bash keeps -e on: the auth guards every probe and exchange, so a failure falls through to the next one
+        set -uo pipefail
+        # NOTE: sourced, not run, so pnpm below sees the npmrc and token variables it exports; the carriage returns are
+        # stripped as for the other scripts (the assignment fails the step if the script cannot be read)
+        auth=$(tr -d '\r' < "$GITHUB_ACTION_PATH/../shared/registry-auth.sh")
+        eval "$auth"
+        # the raw list goes before any lifecycle script runs, which still sees the REGISTRY_TOKEN_<n> of `registries`
+        unset REGISTRY_TOKENS
+
+        set -f
+        # shellcheck disable=SC2086
+        pnpm install $FROZEN --prefer-offline $INSTALL_ARGS
+
+    # build and test are separate steps, so a failure names the one that failed
+    - name: Build
+      if: ${{ inputs.build-script != '' }}
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.build-script }}
+      run: |
+        pnpm run "$SCRIPT"
+
+    - name: Test
+      if: ${{ inputs.test-script != '' }}
+      shell: bash
+      env:
+        SCRIPT: ${{ inputs.test-script }}
+        CI: 'true'
+      run: |
+        pnpm run "$SCRIPT"
+
+    - name: Publish
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        GITHUB_TOKEN: ${{ github.token }}
+        MODE: ${{ inputs.mode || 'release' }}
+        PHASE: ${{ inputs.phase || 'none' }}
+        PREVIEW_TARGET: ${{ inputs.preview-target || 'github-release' }}
+        PUBLISH_REGISTRY: ${{ inputs.publish-registry }}
+        GH_RELEASE: ${{ inputs.github-release || 'true' }}
+        DRY_RUN: ${{ inputs.dry-run || 'false' }}
+        RELEASE_TAG: ${{ inputs.release-tag }}
+        # false on a public repository; provenance stays off when the visibility is unknown (empty)
+        REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+        REGISTRIES: ${{ inputs.registries }}
+        OIDC_PATH: ${{ inputs.registry-oidc-path }}
+        OIDC_AUDIENCE: ${{ inputs.registry-oidc-audience || '{origin}' }}
+        REGISTRY_TOKENS: ${{ inputs.registry-tokens }}
+      run: |
+        set -uo pipefail
+        # the auth covers `registries` plus every registry a package publishes to, which targets.sh resolves before
+        # any auth (npmjs with oidc=off), so a registry-tokens token for a publish target is used even when
+        # `registries` does not list it; the mode scripts still read `registries` as the caller gave it; targets.sh
+        # runs pnpm, so it gets no token list
+        script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/targets.sh")
+        targets=$(REGISTRY_TOKENS='' bash -c "$script" targets.sh)
+        # NOTE: sourced again, since the install step's auth ended with its shell; the mode script runs as a child
+        # process and inherits the exported npmrc and token variables
+        auth=$(tr -d '\r' < "$GITHUB_ACTION_PATH/../shared/registry-auth.sh")
+        registries="$REGISTRIES"
+        REGISTRIES=$(printf '%s\n%s\n' "$registries" "$targets")
+        eval "$auth"
+        REGISTRIES="$registries"
+        # the raw list goes too: the mode script and pnpm's publish lifecycle scripts see only REGISTRY_TOKEN_<n>
+        unset REGISTRY_TOKENS
+
+        script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/$MODE.sh")
+        bash -c "$script" "$MODE.sh"

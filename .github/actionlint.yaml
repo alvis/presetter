@@ -1,0 +1,7 @@
+# actionlint 1.7.12 does not know the job.workflow_* context yet (rhysd/actionlint#757), which GitHub documents for
+# github.com at https://docs.github.com/en/actions/reference/workflows-and-actions/contexts#job-context; only the two
+# properties the reusable workflows check themselves out with are let through, and only in those workflows
+paths:
+  .github/workflows/{preview,publish,quality,release}.yaml:
+    ignore:
+      - 'property "workflow_(repository|sha)" is not defined in object type \{check_run_id: number;'

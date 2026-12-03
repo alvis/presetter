@@ -32,3 +32,6 @@ jobs:
       # the conflict gate and changed-only scoping never run on this repository's push events, so this is their only hosted check
       - name: Action Simulation
         run: bash .github/actions/quality/spec/simulate.sh
+      # the publish action never runs for real outside a release, so its modes are only checked here
+      - name: Publish Action Simulation
+        run: bash .github/actions/publish/spec/simulate.sh

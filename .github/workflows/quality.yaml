@@ -3,6 +3,13 @@ name: Quality
 # reusable job around the quality action, for repos that need no steps of their own;
 # repos that do (steps before install or after lint) call alvis/presetter/.github/actions/quality directly
 #
+# the ref a caller calls is the code it runs: the job checks out the caller's repository, then this workflow's own
+# commit (job.workflow_repository at job.workflow_sha) sparsely into .presetter, and runs the action from there, so
+# quality.yaml@<tag>, @main or @<sha> each run the action of that same commit; the job.workflow_* context is
+# github.com's, not GitHub Enterprise Server's; the checkout comes before the conflict gate, as the action cannot run
+# before its own code is there, so a pull request that conflicts with its base may fail at the checkout, which then
+# finds no merge commit, rather than at the gate
+#
 # callers own triggers and permissions: this workflow sets no permissions, as a called workflow can only narrow
 # what the calling job grants; a caller that sets them grants `contents: read`, `pull-requests: read` for the pull request
 # conflict gate, plus `id-token: write` for OIDC registry auth
@@ -14,7 +21,7 @@ on:
   workflow_call:
     inputs:
       runner:
-        description: 'runner label, or a JSON runs-on value such as {"group":"small"}'
+        description: 'runner label, or a JSON runs-on value such as {"group":"small"}; empty takes ubuntu-latest'
         type: string
         default: ubuntu-latest
       timeout-minutes:
@@ -26,7 +33,7 @@ on:
         type: string
         default: lts
       registries:
-        description: 'registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>]`; each tries OIDC first and falls back to its token'
+        description: 'registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>] [oidc=off]`; each tries OIDC first and falls back to its token'
         type: string
         default: ''
       registry-oidc-path:
@@ -121,7 +128,7 @@ on:
         default: true
     secrets:
       registry-tokens:
-        description: fallback tokens as <registry origin>=<token> lines
+        description: fallback tokens as <key>=<token> lines, the key an origin or a URL with a path that covers every registry under it (the longest key wins)
         required: false
       test-env:
         description: secret KEY=VALUE lines exported only to the test runs
@@ -132,19 +139,48 @@ jobs:
     name: Verify
     # skip drafts; callers listen for ready_for_review to run on promotion
     if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
-    # a label, or a JSON object or array such as {"group":"small"}
-    runs-on: ${{ (startsWith(inputs.runner, '{') || startsWith(inputs.runner, '[')) && fromJSON(inputs.runner) || inputs.runner }}
+    # a label, or a JSON object or array such as {"group":"small"}; '' falls through both to ubuntu-latest
+    runs-on: ${{ (startsWith(inputs.runner, '{') || startsWith(inputs.runner, '[')) && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
     # cancel superseded runs; `-quality-` avoids cancelling a caller's own workflow-ref group, runner and node version split matrix legs
     concurrency:
       group: ${{ github.workflow }}-quality-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.node-version }}
       cancel-in-progress: true
     steps:
-      - name: Quality
-        # NOTE: release:pr rewrites this ref to the version it publishes, so a tagged
-        #       workflow always runs the action released with it
-        uses: alvis/presetter/.github/actions/quality@v9.1.0
+      # the caller's repository first: a checkout into the workspace root empties it unless it already is a repository
+      - name: Code Checkout
+        uses: actions/checkout@v7
         with:
+          # the merge bases with the base branch and the stack's target need history; with persist-credentials off,
+          # change-scope.sh cannot fetch more later on a private repository, so a missing branch there means a full run
+          fetch-depth: ${{ (inputs.changed-only && github.event_name == 'pull_request') && '0' || '1' }}
+          # later steps run repository scripts, which must not be able to read the checkout token
+          persist-credentials: false
+      # this workflow's own commit, so the action always matches the workflow the caller called; only .github/actions,
+      # with no package.json, so the caller's pnpm workspace, tests and lint never pick anything up from it
+      - name: Presetter Checkout
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          path: .presetter
+          sparse-checkout: /.github/actions/
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+      # git status, and so the change scope and the lint drift check, never see the folder
+      - name: Presetter Exclusion
+        shell: bash
+        run: |
+          if git rev-parse --git-dir > /dev/null 2>&1; then
+            exclude=$(git rev-parse --git-path info/exclude)
+            mkdir -p "$(dirname "$exclude")"
+            grep -qxF '/.presetter/' "$exclude" 2> /dev/null || printf '/.presetter/\n' >> "$exclude"
+          fi
+      - name: Quality
+        uses: ./.presetter/.github/actions/quality
+        with:
+          # the job checked the caller's repository out above
+          checkout: 'false'
           node-version: ${{ inputs.node-version }}
           registries: ${{ inputs.registries }}
           registry-oidc-path: ${{ inputs.registry-oidc-path }}
