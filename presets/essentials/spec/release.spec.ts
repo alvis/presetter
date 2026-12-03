@@ -100,6 +100,9 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           '1.2.0-alpha.0|run release:changelog -- --ignore e2e',
           '1.2.0-alpha.0|run release:prepare',
         ]);
+        expect(readLog(root, 'gh.log')[2]).toMatch(
+          /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0-alpha\.0 --body /,
+        );
       } finally {
         rmSync(root, { force: true, recursive: true });
       }
@@ -124,6 +127,43 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
         rmSync(root, { force: true, recursive: true });
       }
     });
+
+    it.each([
+      { args: '10.0.0', version: '10.0.0' },
+      { args: 'v10.0.0', version: '10.0.0' },
+      { args: '10.1.0-beta.2', version: '10.1.0-beta.2' },
+      { args: 'v10.0.0-rc.0', version: '10.0.0-rc.0' },
+    ])(
+      'should release $args as $version instead of the bumped version',
+      ({ args, version }) => {
+        const root = createReleaseRepo('trunk');
+
+        try {
+          expect(runReleasePr(root, { args: `${args} --ignore e2e` })).toEqual(
+            SUCCEEDED,
+          );
+          expect(
+            git(
+              root,
+              'remote.git',
+              'log',
+              '-1',
+              '--format=%s',
+              'releases/next',
+            ),
+          ).toBe(`chore(release): publish v${version}`);
+          expect(readLog(root, 'presetter.log')).toEqual([
+            `${version}|run release:changelog -- --ignore e2e`,
+            `${version}|run release:prepare`,
+          ]);
+          expect(readLog(root, 'gh.log')[2]).toContain(
+            `pr create --base trunk --head releases/next --title chore(release): publish v${version} --body Merging this publishes v${version} `,
+          );
+        } finally {
+          rmSync(root, { force: true, recursive: true });
+        }
+      },
+    );
 
     it('should replace the release commit and retitle the open Release PR on a rerun', () => {
       const root = createReleaseRepo('trunk');
@@ -269,6 +309,31 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
       }
     });
 
+    it.each([
+      '1.2.3+build.1',
+      '01.2.3',
+      '1.2.3.4',
+      '1.2.3-',
+      '1.2.3-rc..0',
+      '1.2.3-rc.01',
+      '1.2.3-rc_0',
+      'v1.2.3rc0',
+    ])('should refuse the malformed version %s', (version) => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { args: version })).toEqual({
+          status: 1,
+          stderr: `release:pr: the version "${version}" is not a semantic version such as 2.1.0 or v2.1.0-rc.0, and build metadata (+...) is not supported\n`,
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(existsSync(join(root, 'gh.log'))).toBe(false);
+        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
     it('should refuse to start when gh is not signed in', () => {
       const root = createReleaseRepo('trunk');
 
@@ -296,6 +361,27 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
         expect(runReleasePr(root)).toEqual({
           status: 1,
           stderr: expect.stringContaining('v1.2.0 is already tagged'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+        expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
+          'feature',
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse an explicit version already tagged on origin and return to the previous branch', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        git(root, 'project', 'tag', 'v2.0.0-rc.0');
+        git(root, 'project', 'push', '-q', 'origin', 'v2.0.0-rc.0');
+
+        expect(runReleasePr(root, { args: 'v2.0.0-rc.0' })).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('v2.0.0-rc.0 is already tagged'),
         });
         expect(hasReleaseBranch(root)).toBe(false);
         expect(existsSync(join(root, 'presetter.log'))).toBe(false);

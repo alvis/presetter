@@ -668,9 +668,9 @@ For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orch
 
 `release:pr` prepares a release as a pull request instead of a local commit and tag:
 
-1. refuses to run below the repository root, from `releases/next`, on a working tree with any change (untracked files included), with a phase holding anything but letters, digits, dots and hyphens, or without `git-cliff` and a signed-in `gh`;
+1. refuses to run below the repository root, from `releases/next`, on a working tree with any change (untracked files included), with a version that isn't a semantic version without build metadata, with a phase holding anything but letters, digits, dots and hyphens, or without `git-cliff` and a signed-in `gh`;
 2. fetches the tags and the default branch, which origin's `HEAD` names (falling back to `origin/HEAD`, then `main`), and resets `releases/next` to it;
-3. computes the version with `git-cliff --bumped-version`, adding `-<phase>` when a phase is given, and refuses a version already tagged on `origin`;
+3. takes the first argument as the version when it starts with `<major>.<minor>.<patch>`, optionally prefixed with `v`, such as `2.1.0` or `v2.1.0-rc.0`; otherwise it computes the version with `git-cliff --bumped-version`, adding `-<phase>` when the first argument is a phase. Either way, it refuses a version already tagged on `origin`;
 4. runs the project's own `release:changelog` with `VERSION` set, passing on any further arguments;
 5. runs `release:prepare` if the project or a preset defines one, with `VERSION` set, then stages every change, new files included; a failing hook fails the release;
 6. commits `chore(release): publish v<version>`, force-pushes `releases/next`, and opens the Release PR against the default branch with `gh`, or retitles the one already open from this repository;
@@ -679,8 +679,10 @@ For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orch
 Squash-merge the Release PR to release it. When your publish workflow runs on push, as the shared publish workflow does for Release PRs, the merge publishes the version. If you publish from GitHub releases instead, the merge only lands the version and changelog, and publishing the GitHub release for `v<version>` publishes it.
 
 ```bash
-npm run release:pr            # next version, e.g. v2.1.0
-npm run release:pr -- beta.0  # prerelease, e.g. v2.1.0-beta.0
+npm run release:pr                 # next version, e.g. v2.1.0
+npm run release:pr -- beta.0       # prerelease, e.g. v2.1.0-beta.0
+npm run release:pr -- 3.0.0        # exactly v3.0.0
+npm run release:pr -- v3.0.0-rc.0  # exactly v3.0.0-rc.0
 ```
 
 Use `release:prepare` for anything else that must carry the new version, such as a version constant or a pinned reference:
