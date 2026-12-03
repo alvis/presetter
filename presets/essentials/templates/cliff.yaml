@@ -5,9 +5,13 @@ changelog:
     All notable changes to this project will be documented in this file.
 
   body: |
-    {%- macro commit_line(commit) -%}
+    {%- macro commit_line(commit, description) -%}
+    {%- set subject = commit.message | split(pat="\n") | first | trim -%}
+    {%- set number = subject | split(pat=" (#") | last -%}
+    {%- set pr = " (#" ~ number -%}
     * {% if commit.scope %}**{{ commit.scope }}:** {% endif -%}
-    {{ commit.message | split(pat="\n") | first | trim | split(pat=": ") | last | trim -}}
+    {{ description -}}
+    {% if subject is matching(" \(#[0-9]+\)$") and description is not ending_with(pr) %}{{ pr }}{% endif -%}
     {{ " " }}({{ commit.id | truncate(length=7, end="") }})
     {%- endmacro -%}
 
@@ -16,12 +20,29 @@ changelog:
     {% else -%}
     # Unreleased
     {% endif %}
-    {%- for group, commits in commits | group_by(attribute="group") %}
+    {%- set breaking_commits = commits | filter(attribute="breaking", value=true) -%}
+    {%- if breaking_commits %}
+
+    ### 💥 Breaking Changes
+
+    {% for commit in breaking_commits -%}
+    {{ self::commit_line(commit=commit, description=commit.breaking_description | split(pat="\n\n") | first | split(pat="\n") | join(sep=" ") | trim) }}
+    {% endfor -%}
+    {%- endif -%}
+    {#- a breaking commit is listed once, under Breaking Changes, rather than again under its type -#}
+    {#- breaking is null, not false, on an unconventional commit, so select the rest by truthiness -#}
+    {%- set_global other_commits = [] -%}
+    {%- for commit in commits -%}
+    {%- if not commit.breaking -%}
+    {%- set_global other_commits = other_commits | concat(with=commit) -%}
+    {%- endif -%}
+    {%- endfor -%}
+    {%- for group, commits in other_commits | group_by(attribute="group") %}
 
     ### {{ group }}
 
     {% for commit in commits -%}
-    {{ self::commit_line(commit=commit) }}
+    {{ self::commit_line(commit=commit, description=commit.message | split(pat="\n") | first | trim | split(pat=": ") | last | trim) }}
     {% endfor -%}
     {%- endfor -%}
 
