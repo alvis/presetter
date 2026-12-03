@@ -664,6 +664,17 @@ PRERELEASE=next npm run release:changelog      # prerelease
 
 For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orchestrates lock-step bumping across all packages.
 
+### Changelog
+
+`changelog` runs git-cliff with the repository root's `cliff.yaml` and passes on the arguments after `--`, so a project on this preset runs the git-cliff it brings without declaring git-cliff itself. A git-cliff the project does declare takes precedence.
+
+```bash
+npx presetter run changelog -- --unreleased --strip all                  # print the unreleased changes
+npx presetter run changelog -- --bumped-version --output next-version    # write the next version, e.g. v2.1.0, to a file
+```
+
+`presetter run` prints its own progress on stdout as well, so a script that reads git-cliff's output, such as presetter's shared publish action, passes `--output` and reads that file. A repository with no `v*` tag yet starts at `v0.1.0`.
+
 ---
 
 ## 🤝 Contributing

@@ -222,6 +222,62 @@ it('should greet', () => {
     });
   }
 
+  it('should run the git-cliff the preset brings through the changelog script in a repository with no tag', async () => {
+    const json = JSON.parse(
+      await readFile(join(destination, 'package.json'), 'utf8'),
+    ) as PackageJson;
+    const version = join(destination, 'bumped-version');
+
+    expect(json.devDependencies).not.toHaveProperty('git-cliff');
+
+    try {
+      await exec('git', {
+        args: ['init', '--quiet'],
+        cwd: destination,
+        env,
+        silent: true,
+      });
+      await exec('git', {
+        args: [
+          '-c',
+          'user.name=e2e',
+          '-c',
+          'user.email=e2e@example.com',
+          '-c',
+          'commit.gpgsign=false',
+          'commit',
+          '--quiet',
+          '--allow-empty',
+          '--message',
+          'feat: start',
+        ],
+        cwd: destination,
+        env,
+        silent: true,
+      });
+      // NOTE: run prints its progress on stdout, so git-cliff writes the version to a file
+      await exec(join(destination, 'node_modules/.bin/presetter'), {
+        args: [
+          'run',
+          '--template',
+          'changelog',
+          '--',
+          '--bumped-version',
+          '--output',
+          version,
+        ],
+        cwd: destination,
+        env,
+        silent: true,
+      });
+
+      expect(await readFile(version, 'utf8')).toBe('v0.1.0\n');
+    } finally {
+      await rm(join(destination, '.git'), { recursive: true, force: true });
+      await rm(version, { force: true });
+    }
+  });
+
   it('should succeed again without changing the config or package manifest', async () => {
     const paths = ['presetter.config.ts', 'package.json'].map((file) =>
       join(destination, file),
