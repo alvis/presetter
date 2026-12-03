@@ -165,6 +165,8 @@ npx presetter run release:pr -- v3.0.0-rc.0  # exactly v3.0.0-rc.0
 
 Prefer `npm run release:pr`? Add a `"release:pr": "run release:pr --"` delegate to `package.json`, as the [essentials preset page](/docs/presets/foundation/essentials#run-releasepr) shows.
 
+Better still, the Release PR shows you the release note it will publish, with any breaking changes up top, and tells you how to publish it.
+
 When a release has a commit marked with `!` or a `BREAKING CHANGE` footer, its changelog now opens with a **💥 Breaking Changes** section, and that commit isn't repeated under its type. And the new `changelog` script runs the git-cliff that essentials brings, so your project doesn't need its own:
 
 ```bash

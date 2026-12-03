@@ -451,7 +451,7 @@ gh pr create --head releases/next --title "chore(release): publish v$VERSION"
 }
 ```
 
-`release:pr` computes the version with git-cliff unless you name one, runs `release:changelog` with `VERSION` exported, then runs `release:prepare` if you define one, which reads the new version from `VERSION`. It commits every change, force-pushes `releases/next` and opens or updates the Release PR. A failing `release:prepare` stops the release before anything is pushed. In a monorepo, the monorepo preset moves every tracked package to the one version.
+`release:pr` regenerates the configuration on `releases/next` with `presetter bootstrap`, computes the version with git-cliff unless you name one, runs `release:changelog` with `VERSION` exported, then runs `release:prepare` if you define one, which reads the new version from `VERSION`. It commits every change, force-pushes `releases/next` and opens or updates the Release PR. A failing `release:prepare` stops the release before anything is pushed. In a monorepo, the monorepo preset moves every tracked package to the one version.
 
 ```bash
 npm run release:pr                 # next version, e.g. v2.1.0

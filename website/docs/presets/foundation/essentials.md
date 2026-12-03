@@ -358,7 +358,7 @@ PRERELEASE=alpha run release
 ```
 
 #### `run release:pr`
-Prepare the release as a pull request instead of a local commit and tag. It resets `releases/next` to the default branch, computes the next version with git-cliff unless you name one, and runs `release:changelog` with `VERSION` exported. It then runs `release:prepare` if you define one, commits `chore(release): publish v<version>`, force-pushes the branch and opens or updates the Release PR. Squash-merge it to release.
+Prepare the release as a pull request instead of a local commit and tag. It resets `releases/next` to the default branch and regenerates the configuration there with `presetter bootstrap`, so the version and changelog follow the current `cliff.yaml` rather than the one last bootstrapped. It computes the next version with git-cliff unless you name one, and runs `release:changelog` with `VERSION` exported. It then runs `release:prepare` if you define one, commits `chore(release): publish v<version>`, force-pushes the branch and opens or updates the Release PR. Its description says how to publish and carries the version's git-cliff section, which the GitHub release note is built from. Squash-merge it to release.
 
 Add a delegate to `package.json` so `npm run release:pr` reaches the preset's script, and put anything else that must carry the new version in `release:prepare`:
 
@@ -378,7 +378,7 @@ npm run release:pr -- 3.0.0        # exactly v3.0.0
 npm run release:pr -- v3.0.0-rc.0  # exactly v3.0.0-rc.0
 ```
 
-`release:prepare` reads the version from `VERSION`, and a failing hook stops the release before anything is pushed. `release:pr` must run from the repository root on a clean working tree, and needs a signed-in [`gh`](https://cli.github.com) and a POSIX shell. The [README](https://github.com/alvis/presetter/blob/main/presets/essentials/README.md#release-pr) lists every step, and [Continuous Integration](../../advanced/continuous-integration.md#release-flow) shows how the merge publishes.
+`release:prepare` reads the version from `VERSION`, and a failing hook stops the release before anything is pushed. `release:pr` must run from the repository root on a clean working tree, with the regenerated output committed on the default branch: it stops when `presetter bootstrap` changes a file the default branch tracks or doesn't ignore. It needs a signed-in [`gh`](https://cli.github.com) and a POSIX shell. The [README](https://github.com/alvis/presetter/blob/main/presets/essentials/README.md#release-pr) lists every step, and [Continuous Integration](../../advanced/continuous-integration.md#release-flow) shows how the merge publishes.
 
 #### `run changelog`
 Run git-cliff with the repository root's `cliff.yaml`, passing on the arguments after `--`. git-cliff comes with this preset, so your project doesn't need to declare it.
