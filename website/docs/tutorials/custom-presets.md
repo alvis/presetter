@@ -75,11 +75,11 @@ Set up the basic package structure:
   "files": ["lib/", "templates/"],
   "keywords": ["presetter", "preset", "typescript", "eslint"],
   "peerDependencies": {
-    "presetter": "^9.1.0"
+    "presetter": "^10.0.0"
   },
   "devDependencies": {
-    "presetter": "^9.1.0",
-    "@presetter/preset-essentials": "^9.1.0",
+    "presetter": "^10.0.0",
+    "@presetter/preset-essentials": "^10.0.0",
     "@typescript/native": "npm:typescript@^7.0.0",
     "typescript": "npm:@typescript/typescript6@^6.0.0"
   }
@@ -415,48 +415,23 @@ pnpm run test
 name: CI
 
 on:
-  push:
-    branches: [main, develop]
   pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
     branches: [main]
 
+permissions:
+  contents: read
+  # the conflict gate reads pull requests
+  pull-requests: read
+
 jobs:
-  test:
-    runs-on: ubuntu-latest
-    
-    strategy:
-      matrix:
-        node-version: ["lts/*", "latest"]
-    
-    steps:
-      - uses: actions/checkout@v4
-      
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: ${{ matrix.node-version }}
-          cache: 'pnpm'
-      
-      - name: Install pnpm
-        uses: pnpm/action-setup@v2
-        with:
-          version: 8
-      
-      - name: Install dependencies
-        run: pnpm install --frozen-lockfile
-      
-      - name: Type check
-        run: pnpm run typecheck
-      
-      - name: Lint
-        run: pnpm run lint
-      
-      - name: Test
-        run: pnpm run test
-      
-      - name: Build
-        run: pnpm run build
+  quality:
+    # replace v10.0.0 with the latest Presetter release
+    uses: alvis/presetter/.github/workflows/quality.yaml@v10.0.0
 ```
+
+The shared quality workflow type checks, tests and lints with the project's own `typecheck`, `test` and `lint` scripts. Add a job for `pnpm run build` if CI should also build. See [Continuous Integration](../advanced/continuous-integration.md) for its inputs.
 
 ## Step 6: Add Advanced Features
 

@@ -30,4 +30,6 @@ export default preset('strict-project', {
 });
 ```
 
-Strict enables only `unicorn/prefer-node-protocol` at warning severity to prefer `node:` prefixes for Node built-ins.
+Strict enables `eslint-plugin-unicorn`'s recommended checks, after any inherited configuration. It turns off the Unicorn rules that overlap rules strict already applies, conflict with formatting, need runtime libraries beyond ES2024 and Node.js 22, go against existing project conventions, or misfire on correctly typed code, and gives each one its reason inline. `unicorn/prefer-node-protocol` stays at warning severity to prefer `node:` prefixes for Node built-ins.
+
+Strict also adds SonarJS's recommended checks and stricter core, TypeScript and security rules. The [README](https://github.com/alvis/presetter/blob/main/presets/strict/README.md) lists them. Turn off any rule in your `presetter.config.ts` override, as with any other preset rule.

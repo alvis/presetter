@@ -27,9 +27,10 @@ For convenience, Presetter provides these standalone binaries:
 
 ## Global Options
 
-All commands support these global options:
-- `--help` - Show help information for the command
-- `--version` - Show version number
+- `--help` - Show help information, for `presetter` or for a command such as `presetter run --help`
+- `--version` - Show the installed Presetter version; it works only before any command, as `presetter --version`
+
+Presetter rejects any flag or command it doesn't recognise, and exits non-zero. Arguments meant for a task go after `--`, so `presetter run build -- --watch` passes `--watch` to the build, while `presetter run build --watch` fails.
 
 ## Advanced Pattern Matching
 
@@ -133,6 +134,8 @@ Presetter merges template scripts with your local `package.json` scripts, with l
 ## Error Handling
 
 - **Exit codes**: Commands return appropriate exit codes for CI/CD integration
+- **Unknown input**: An unknown flag or command, or `presetter` with no command, fails with a non-zero exit code
+- **Signals**: `run`, `run-s` and `run-p` pass SIGINT, SIGTERM and SIGHUP on to the running script, start no further tasks, and exit with the script's status once it has gone
 - **Script failures**: In sequential mode, execution stops on first failure
 - **Parallel failures**: All tasks complete, but command fails if any task fails
 - **Pattern matching**: No error if pattern matches no tasks (returns success)

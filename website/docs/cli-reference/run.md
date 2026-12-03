@@ -56,8 +56,9 @@ presetter run test             # Runs local version (if exists)
 
 ### Global Options
 
-- `--help` - Show help information
-- `--version` - Show version number
+- `--help` - Show help information for `run`
+
+`presetter --version` prints the version; `presetter run --version` fails, as `run` takes no such flag. Any other flag `run` doesn't recognise fails too, so pass task flags after `--`.
 
 ## Argument Passing
 
@@ -73,6 +74,8 @@ presetter run build -- --mode production --minify
 # Pass flags with values
 presetter run lint -- --ext .ts,.tsx --fix
 ```
+
+pnpm forwards its own `--` to the script, so `pnpm run test -- --coverage` with a `"test": "run test --"` delegate reaches Presetter as `run test -- -- --coverage`. `run` drops that one extra `--` directly after the first, so the task gets `--coverage`. Any later `--` reaches the task unchanged.
 
 ## Pre and Post Hooks
 
@@ -296,7 +299,7 @@ If you need to force a local binary, install it directly or call it with an expl
 # Check available scripts
 npm run
 
-# List preset scripts
+# Show the usage of run
 presetter run --help
 
 # Use pattern to find tasks
@@ -316,7 +319,7 @@ DEBUG=presetter:* presetter run build
 ```bash
 # Ensure -- separator is used
 presetter run test -- --watch    # Correct
-presetter run test --watch       # Wrong
+presetter run test --watch       # Fails: No flag registered for --watch
 
 # Quote complex arguments
 presetter run lint -- "--ext .ts,.tsx"

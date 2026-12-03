@@ -10,7 +10,9 @@ Presetter publishes stable releases to npm under `latest`. A full release whose 
 - a **pre-release**: a [GitHub release](https://github.com/alvis/presetter/releases) marked as a pre-release, such as `v10.0.0-rc.1`, with every public package attached as a tarball;
 - a **preview build**: a dated GitHub prerelease that the [preview workflow](https://github.com/alvis/presetter/blob/main/.github/workflows/preview.yaml) packs from one commit, to try a change before it is released at all.
 
-The rest of this page covers both. They differ only in their names.
+An `rc` **preview build**, which the preview workflow makes with the `rc` phase, is tagged `v<next version>-rc-<date>-<sha>`, such as `v10.0.0-rc-<date>-<sha>`. Its tarballs are attached to that GitHub prerelease and are not on npm, so `presetter@rc` never installs one. Install them by URL as the sections below show, with `rc` in place of `next` in each asset name, such as `presetter-rc-<date>-<sha>.tgz`.
+
+The rest of this page covers both kinds of build. They differ only in their names.
 
 ## How a Build Is Named
 

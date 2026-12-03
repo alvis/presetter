@@ -53,7 +53,7 @@ workspace/
 
 ## 🚀 Quick Start
 
-Requires Node.js 22.13+ (22.x), 24.x, or 26+. CI tracks LTS and latest Node.js.
+Requires Node.js 22.13+ (22.x), 24.x, or 26+. Presetter's own CI runs on the current Node.js LTS.
 
 ### 🎯 Choose Your Development Style
 

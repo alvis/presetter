@@ -283,26 +283,33 @@ npm run test:e2e
 
 ### CI/CD Integration
 
-```yaml title=".github/workflows/ci.yml"
-name: CI
-on: [push, pull_request]
-jobs:
-  test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "lts/*"
-          cache: 'npm'
+Presetter's shared quality workflow type checks, tests and lints a pnpm workspace from its root scripts:
 
-      - run: npm ci
-      - run: npm run bootstrap
-      - run: npm run typecheck
-      - run: npm run lint
-      - run: npm run test
-      - run: npm run build
+```yaml title=".github/workflows/quality.yaml"
+name: Quality
+
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  # the conflict gate reads pull requests
+  pull-requests: read
+
+jobs:
+  quality:
+    # replace v10.0.0 with the latest Presetter release
+    uses: alvis/presetter/.github/workflows/quality.yaml@v10.0.0
+    with:
+      cache-paths: |
+        .eslintcache
+        */*/.eslintcache
 ```
+
+See [Continuous Integration](../../advanced/continuous-integration.md#monorepo) for monorepo inputs, and its [Publish](../../advanced/continuous-integration.md#publish) section for releasing every package at one version with `release:pr`.
 
 ## Best Practices
 
