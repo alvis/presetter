@@ -70,8 +70,8 @@ release:pr: >-
   NOTES="$(git-cliff --config "$(git rev-parse --show-toplevel)/cliff.yaml" --unreleased --tag "v$V" --strip all)";
   BODY="$(mktemp)";
   {
-  printf "%s\n\n" "Prepares v$V: sets each released package to $V and updates its CHANGELOG.md.";
-  printf "%s\n\n" "**To publish:** merge this PR, then publish a GitHub release tagged \`v$V\` on the merge commit, or, if your publish workflow runs on push, merging publishes it.";
+  printf "%s\n\n" "Prepares v$V: sets each released package to $V and updates the changelog.";
+  printf "%s\n\n" "**To publish:** squash-merge this PR, keeping its title, so a publish workflow that runs on push publishes it; otherwise, publish a GitHub release tagged \`v$V\` on the merged commit.";
   if [ "${#NOTES}" -le 64000 ]; then printf "%s\n" "$NOTES";
   else printf "%s\n" "$NOTES" | awk -v max=64000 "{ n += length(\$0) + 1; if (n > max) exit; print }"; printf "\n%s\n" "_The changelog is cut here to fit the PR body limit, so see CHANGELOG.md for the rest._";
   fi;

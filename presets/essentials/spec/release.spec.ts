@@ -104,9 +104,9 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
         expect(runReleasePr(root)).toEqual(SUCCEEDED);
         expect(readFileSync(join(root, 'body.md'), 'utf8')).toBe(
           [
-            'Prepares v1.2.0: sets each released package to 1.2.0 and updates its CHANGELOG.md.',
+            'Prepares v1.2.0: sets each released package to 1.2.0 and updates the changelog.',
             '',
-            '**To publish:** merge this PR, then publish a GitHub release tagged `v1.2.0` on the merge commit, or, if your publish workflow runs on push, merging publishes it.',
+            '**To publish:** squash-merge this PR, keeping its title, so a publish workflow that runs on push publishes it; otherwise, publish a GitHub release tagged `v1.2.0` on the merged commit.',
             '',
             '### Regenerated',
             '- feat!: drop the legacy API',
@@ -240,7 +240,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
             `pr create --base trunk --head releases/next --title chore(release): publish v${version} --body-file `,
           );
           expect(readLog(root, 'body.md')[0]).toBe(
-            `Prepares v${version}: sets each released package to ${version} and updates its CHANGELOG.md.`,
+            `Prepares v${version}: sets each released package to ${version} and updates the changelog.`,
           );
         } finally {
           rmSync(root, { force: true, recursive: true });
