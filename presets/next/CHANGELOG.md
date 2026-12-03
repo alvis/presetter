@@ -1,6 +1,27 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/react:** React overrides and suppressions must use supported @eslint-react rule names. JSX prop sorting, boolean prop naming and other unmapped conventions are dropped. New recommended diagnostics remain enabled. React/Next presets require Node 20.19 or newer, and the React preset requires ESLint 9.36 or newer within major version 9. (#14) (2c2ae0b)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **presetter:** preset-essentials now sets `compilerOptions.types` from the project's `@types/*` devDependencies. On TypeScript 5, type packages the project does not list there itself, such as ones hoisted from a workspace root or listed under `dependencies`, are no longer included automatically; add them to `devDependencies` or import them explicitly. Projects without any `@types/*` devDependency are unaffected. preset-hybrid's CommonJS build now resolves with `bundler`, which TypeScript 5 rejects alongside `module: commonjs`, so it needs TypeScript 6 or later, like preset-cjs. preset-next now defines its own `build`, `dev` and `start` tasks, so `run build` in a preset-next project runs `next build` instead of essentials' TypeScript build. (#27) (ec8dac8)
+
+
+### ⚙️ Continuous Integrations
+
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### 🐞 Bug Fixes
+
+* **preset/next:** allow route-handler method exports (#18) (5d0b835)
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
 # 9.1.0 (2026-07-26)
 
 

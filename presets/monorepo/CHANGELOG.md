@@ -1,6 +1,39 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/react:** React overrides and suppressions must use supported @eslint-react rule names. JSX prop sorting, boolean prop naming and other unmapped conventions are dropped. New recommended diagnostics remain enabled. React/Next presets require Node 20.19 or newer, and the React preset requires ESLint 9.36 or newer within major version 9. (#14) (2c2ae0b)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **preset/essentials:** Upgrade Vitest, its coverage and browser packages to version 5, use the updated Storybook dependency ranges, and regenerate configuration with Presetter. Replace removed Vitest APIs in consumer tests. (#22) (436e587)
+* **preset:** emitted ESM no longer has __dirname and __filename rewritten. Use import.meta.dirname and import.meta.filename, which every supported Node.js version provides. (#32) (5036b1e)
+* **presetter:** `presetter bootstrap --projects` is now `--project` (`-p`) and `--packages` is now `--package` (`-P`); each takes one value per occurrence, so repeat the flag, use commas, or pass project globs as arguments (`presetter bootstrap . packages/*`). Unknown flags and commands, and a bare `presetter`, now fail with a non-zero exit code; put task arguments after `--`. (#38) (1f0eb9a)
+
+
+### ⚙️ Continuous Integrations
+
+* release through a Release PR and share previews as tarballs (#39) (df765b5)
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+* **essentials:** provide release:pr with a release:prepare hook (#70) (99cff77)
+
+
+### 🐞 Bug Fixes
+
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
+* **monorepo:** run lint-staged per package from the root pre-commit hook (#40) (41e55bf)
+* **presetter:** relay SIGINT, SIGTERM and SIGHUP to the running script (#59) (12e1284)
+* **essentials:** keep VERSION out of release:pr's push hooks (#78) (9bb163c)
+* **essentials:** regenerate the changelog config and fill the PR body in release:pr (#83) (c47623a)
 # 9.1.0 (2026-07-26)
 
 

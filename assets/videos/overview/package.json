@@ -1,6 +1,6 @@
 {
   "name": "presetter-launch-video",
-  "version": "9.1.0",
+  "version": "10.0.0",
   "private": true,
   "type": "module",
   "scripts": {

@@ -1,6 +1,30 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* Node.js 20 is no longer supported. (#16) (595f324)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **presetter:** preset-essentials now sets `compilerOptions.types` from the project's `@types/*` devDependencies. On TypeScript 5, type packages the project does not list there itself, such as ones hoisted from a workspace root or listed under `dependencies`, are no longer included automatically; add them to `devDependencies` or import them explicitly. Projects without any `@types/*` devDependency are unaffected. preset-hybrid's CommonJS build now resolves with `bundler`, which TypeScript 5 rejects alongside `module: commonjs`, so it needs TypeScript 6 or later, like preset-cjs. preset-next now defines its own `build`, `dev` and `start` tasks, so `run build` in a preset-next project runs `next build` instead of essentials' TypeScript build. (#27) (ec8dac8)
+* **preset:** emitted ESM no longer has __dirname and __filename rewritten. Use import.meta.dirname and import.meta.filename, which every supported Node.js version provides. (#32) (5036b1e)
+
+
+### ⚙️ Continuous Integrations
+
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+
+
+### 🐞 Bug Fixes
+
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
 # 9.1.0 (2026-07-26)
 
 

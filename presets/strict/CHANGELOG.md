@@ -1,6 +1,32 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/essentials:** Rename consumer import/* rules, settings and ESLint directives to import-x/*. Map import/enforce-node-protocol-usage to unicorn/prefer-node-protocol and remove its always/never option. (#11) (4f3b0ae)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **preset:** emitted ESM no longer has __dirname and __filename rewritten. Use import.meta.dirname and import.meta.filename, which every supported Node.js version provides. (#32) (5036b1e)
+
+
+### ⚙️ Continuous Integrations
+
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+
+
+### 🐞 Bug Fixes
+
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
+* **preset-strict:** turn off 13 unicorn recommended rules (#73) (5bd470c)
 # 9.1.0 (2026-07-26)
 
 
