@@ -672,7 +672,7 @@ For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orch
 2. fetches the tags and the default branch, which origin's `HEAD` names (falling back to `origin/HEAD`, then `main`), and resets `releases/next` to it;
 3. computes the version with `git-cliff --bumped-version`, adding `-<phase>` when a phase is given, and refuses a version already tagged on `origin`;
 4. runs the project's own `release:changelog` with `VERSION` set, passing on any further arguments;
-5. runs `release:prepare` if the project or a preset defines one, with `VERSION` exported, then stages every change, new files included; a failing hook fails the release;
+5. runs `release:prepare` if the project or a preset defines one, with `VERSION` set, then stages every change, new files included; a failing hook fails the release;
 6. commits `chore(release): publish v<version>`, force-pushes `releases/next`, and opens the Release PR against the default branch with `gh`, or retitles the one already open from this repository;
 7. switches back to where it started, also on failure or interruption. Uncommitted release changes are discarded on the way, while a commit already made stays on the local `releases/next`.
 

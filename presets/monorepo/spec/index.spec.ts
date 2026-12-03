@@ -26,6 +26,9 @@ vi.mock('node:path', { spy: true });
 const OVERRIDES = resolve(import.meta.dirname, '..', 'overrides');
 const TEMPLATES = resolve(import.meta.dirname, '..', 'templates');
 
+/** the variables release:changelog reads to pick the version, which a test must not inherit */
+const RELEASE_VARIABLES = new Set(['VERSION', 'PRERELEASE']);
+
 const rootContext = {
   isRepoRoot: true,
   relativeProjectRoot: '.',
@@ -463,14 +466,25 @@ function readReleaseChangelogScript(): string {
 }
 
 /**
- * run a POSIX shell script, through Git Bash on Windows
+ * run a POSIX shell script, through Git Bash on Windows, without the caller's release variables
  * @param script the script to run
  * @param cwd the working directory
  * @param env the environment, defaulting to the current one
  */
-function runShell(script: string, cwd: string, env?: NodeJS.ProcessEnv): void {
+function runShell(
+  script: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
+  // drop VERSION and PRERELEASE, which release:changelog reads, so a caller's release run (e.g. release:pr's push hooks) can't steer it
+  const hermeticEnv = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !RELEASE_VARIABLES.has(key.toUpperCase()),
+    ),
+  );
+
   // eslint-disable-next-line sonarjs/no-os-command-from-path -- intentional test stubbing via a self-created temp bin
-  execFileSync('sh', ['-c', script], { cwd, env });
+  execFileSync('sh', ['-c', script], { cwd, env: hermeticEnv });
 }
 
 function writePackage(path: string, name: string): void {
