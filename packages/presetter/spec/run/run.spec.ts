@@ -156,6 +156,14 @@ describe('fn:run', () => {
     );
   });
 
+  it('should run nothing and resolve when no script matches the task', async () => {
+    await expect(
+      run([{ selector: 'release:prepare', args: [] }]),
+    ).resolves.toBeUndefined();
+
+    expect(getExecutedScripts()).toEqual([]);
+  });
+
   it('should reject when any one of the tasks fails', async () => {
     await expect(run([{ selector: 'error', args: [] }])).rejects.toThrow(
       'mock task failed',

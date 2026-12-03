@@ -664,6 +664,37 @@ PRERELEASE=next npm run release:changelog      # prerelease
 
 For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orchestrates lock-step bumping across all packages.
 
+### Release PR
+
+`release:pr` prepares a release as a pull request instead of a local commit and tag:
+
+1. refuses to run below the repository root, from `releases/next`, on a working tree with any change (untracked files included), with a phase holding anything but letters, digits, dots and hyphens, or without `git-cliff` and a signed-in `gh`;
+2. fetches the tags and the default branch, which origin's `HEAD` names (falling back to `origin/HEAD`, then `main`), and resets `releases/next` to it;
+3. computes the version with `git-cliff --bumped-version`, adding `-<phase>` when a phase is given, and refuses a version already tagged on `origin`;
+4. runs the project's own `release:changelog` with `VERSION` set, passing on any further arguments;
+5. runs `release:prepare` if the project or a preset defines one, with `VERSION` exported, then stages every change, new files included; a failing hook fails the release;
+6. commits `chore(release): publish v<version>`, force-pushes `releases/next`, and opens the Release PR against the default branch with `gh`, or retitles the one already open from this repository;
+7. switches back to where it started, also on failure or interruption. Uncommitted release changes are discarded on the way, while a commit already made stays on the local `releases/next`.
+
+Squash-merge the Release PR to release it. When your publish workflow runs on push, as the shared publish workflow does for Release PRs, the merge publishes the version. If you publish from GitHub releases instead, the merge only lands the version and changelog, and publishing the GitHub release for `v<version>` publishes it.
+
+```bash
+npm run release:pr            # next version, e.g. v2.1.0
+npm run release:pr -- beta.0  # prerelease, e.g. v2.1.0-beta.0
+```
+
+Use `release:prepare` for anything else that must carry the new version, such as a version constant or a pinned reference:
+
+```json
+{
+  "scripts": {
+    "release:prepare": "node scripts/stamp-version.js"
+  }
+}
+```
+
+The hook and `release:changelog` run on `releases/next`, so `package.json` and `presetter.config.ts` are the default branch's, while the preset templates and the `presetter` binary come from the `node_modules` already installed. `release:pr` needs `git`, `git-cliff`, a signed-in [`gh`](https://cli.github.com) and a POSIX shell, so on Windows run it from Git Bash or WSL.
+
 ### Changelog
 
 `changelog` runs git-cliff with the repository root's `cliff.yaml` and passes on the arguments after `--`, so a project on this preset runs the git-cliff it brings without declaring git-cliff itself. A git-cliff the project does declare takes precedence.

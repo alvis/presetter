@@ -1,0 +1,479 @@
+import { execFileSync, spawnSync } from 'node:child_process';
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { tmpdir } from 'node:os';
+import { delimiter, join } from 'node:path';
+
+import { resolvePreset, resolveScripts } from 'presetter';
+import { describe, expect, it } from 'vitest';
+
+import preset from '#index';
+
+import type { ProjectContext } from '@presetter/types';
+
+/** how a release:pr run ended */
+interface ReleaseRun {
+  /** the exit code of the script */
+  status: number | null;
+  /** what the script wrote to stderr */
+  stderr: string;
+}
+
+const context = {
+  isRepoRoot: true,
+  relativeProjectRoot: '.',
+  relativeRepoRoot: '.',
+  repoRoot: '/path/to/project',
+  projectRoot: '/path/to/project',
+  packageJson: {},
+} satisfies ProjectContext;
+
+const { scripts } = await resolveScripts(
+  await resolvePreset(preset, context),
+  context,
+);
+
+const RELEASE_PR = scripts['release:pr']!;
+
+const PR_LIST =
+  'pr list --head releases/next --state open --json number,isCrossRepository --jq map(select(.isCrossRepository|not))[0].number // empty';
+
+const SUCCEEDED = { status: 0, stderr: expect.any(String) };
+
+// each case spawns dozens of git processes, which Windows runners take well over the default 5s to finish
+describe('cmd:release:pr', { timeout: 60_000 }, () => {
+  describe('release', () => {
+    it('should push a release commit holding every prepared change to releases/next and open a Release PR', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root)).toEqual(SUCCEEDED);
+        expect(
+          git(root, 'remote.git', 'log', '-1', '--format=%s', 'releases/next'),
+        ).toBe('chore(release): publish v1.2.0');
+        expect(git(root, 'remote.git', 'rev-parse', 'releases/next~1')).toBe(
+          git(root, 'remote.git', 'rev-parse', 'trunk'),
+        );
+        expect(
+          JSON.parse(
+            git(root, 'remote.git', 'show', 'releases/next:package.json'),
+          ),
+        ).toEqual({ name: 'app', version: '1.2.0' });
+        expect(
+          ['releases/next:version.txt', 'releases/next:notes/v1.2.0.md'].map(
+            (object) => git(root, 'remote.git', 'show', object),
+          ),
+        ).toEqual(['1.2.0', '1.2.0']);
+        expect(readLog(root, 'gh.log')).toEqual([
+          'auth status',
+          PR_LIST,
+          expect.stringMatching(
+            /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0 --body Merging this publishes v1\.2\.0 when your publish workflow runs on push; if you publish from GitHub releases, publish the release for v1\.2\.0 after merging\.$/,
+          ),
+        ]);
+        expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
+          'feature',
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should suffix the version with the phase and pass the remaining arguments to release:changelog', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { args: 'alpha.0 --ignore e2e' })).toEqual(
+          SUCCEEDED,
+        );
+        expect(
+          git(root, 'remote.git', 'log', '-1', '--format=%s', 'releases/next'),
+        ).toBe('chore(release): publish v1.2.0-alpha.0');
+        expect(readLog(root, 'presetter.log')).toEqual([
+          '1.2.0-alpha.0|run release:changelog -- --ignore e2e',
+          '1.2.0-alpha.0|run release:prepare',
+        ]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should replace the release commit and retitle the open Release PR on a rerun', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        runReleasePr(root);
+
+        expect(runReleasePr(root, { env: { OPEN_PR: '7' } })).toEqual(
+          SUCCEEDED,
+        );
+        expect(git(root, 'remote.git', 'rev-parse', 'releases/next~1')).toBe(
+          git(root, 'remote.git', 'rev-parse', 'trunk'),
+        );
+        expect(readLog(root, 'gh.log').slice(3)).toEqual([
+          'auth status',
+          PR_LIST,
+          expect.stringMatching(
+            /^pr edit 7 --title chore\(release\): publish v1\.2\.0 --body /,
+          ),
+        ]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should take main as the base when origin names no default branch', () => {
+      const root = createReleaseRepo();
+
+      try {
+        expect(runReleasePr(root)).toEqual(SUCCEEDED);
+        expect(git(root, 'remote.git', 'rev-parse', 'releases/next~1')).toBe(
+          git(root, 'remote.git', 'rev-parse', 'main'),
+        );
+        expect(readLog(root, 'gh.log')[2]).toMatch(/^pr create --base main /);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should return to a detached HEAD it started from', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        git(root, 'project', 'switch', '-q', '--detach', 'trunk');
+        const start = git(root, 'project', 'rev-parse', 'HEAD');
+
+        expect(runReleasePr(root)).toEqual(SUCCEEDED);
+        expect([
+          git(root, 'project', 'branch', '--show-current'),
+          git(root, 'project', 'rev-parse', 'HEAD'),
+        ]).toEqual(['', start]);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+  });
+
+  describe('refusals', () => {
+    it('should refuse a modified tracked file and leave it as it is', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        writeFileSync(join(root, 'project/version.txt'), 'dirty\n');
+
+        expect(runReleasePr(root)).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('clean working tree'),
+        });
+        expect(readFileSync(join(root, 'project/version.txt'), 'utf8')).toBe(
+          'dirty\n',
+        );
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse an untracked file and leave it as it is', () => {
+      const root = createReleaseRepo('trunk');
+      const untracked = join(root, 'project/packages/new/package.json');
+
+      try {
+        mkdirSync(join(untracked, '..'), { recursive: true });
+        writeFileSync(untracked, '{ "name": "new", "version": "0.0.0" }\n');
+
+        expect(runReleasePr(root)).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('clean working tree'),
+        });
+        expect(readFileSync(untracked, 'utf8')).toBe(
+          '{ "name": "new", "version": "0.0.0" }\n',
+        );
+        expect(hasReleaseBranch(root)).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse to start from releases/next, which it resets', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        git(root, 'project', 'switch', '-q', '-c', 'releases/next');
+
+        expect(runReleasePr(root)).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('releases/next'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse to run below the repository root', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        mkdirSync(join(root, 'project/sub'));
+
+        expect(runReleasePr(root, { cwd: 'project/sub' })).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('repository root'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse a phase holding anything but letters, digits, dots and hyphens', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { args: 'beta_1' })).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('phase'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse to start when gh is not signed in', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { env: { GH_AUTH_EXIT: '1' } })).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('gh auth login'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
+          'feature',
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should refuse a version already tagged on origin and return to the previous branch', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        git(root, 'project', 'tag', 'v1.2.0');
+        git(root, 'project', 'push', '-q', 'origin', 'v1.2.0');
+
+        expect(runReleasePr(root)).toEqual({
+          status: 1,
+          stderr: expect.stringContaining('v1.2.0 is already tagged'),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+        expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
+          'feature',
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+  });
+
+  describe('failures', () => {
+    it('should fail without pushing and return to a clean previous branch when release:prepare fails', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { env: { PREPARE_EXIT: '3' } })).toEqual({
+          status: 3,
+          stderr: expect.any(String),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(readLog(root, 'gh.log')).toEqual(['auth status']);
+        expect([
+          git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
+          git(root, 'project', 'status', '--porcelain'),
+        ]).toEqual(['feature', '']);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should fail and return to the previous branch when gh cannot open the Release PR after the push', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { env: { GH_CREATE_EXIT: '4' } })).toEqual({
+          status: 4,
+          stderr: expect.any(String),
+        });
+        expect(hasReleaseBranch(root)).toBe(true);
+        expect([
+          git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
+          git(root, 'project', 'status', '--porcelain'),
+        ]).toEqual(['feature', '']);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should exit with 130 without pushing and return to a clean previous branch when interrupted during release:prepare', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { env: { PREPARE_SIGNAL: 'INT' } })).toEqual({
+          status: 130,
+          stderr: expect.any(String),
+        });
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect([
+          git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
+          git(root, 'project', 'status', '--porcelain'),
+        ]).toEqual(['feature', '']);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+  });
+});
+
+/**
+ * create a scratch project on a `feature` branch with a bare `origin`, and stubs of git-cliff, presetter and gh
+ * @param defaultBranch the default branch origin's HEAD names, or none to leave origin's HEAD unborn and work on main
+ * @returns the scratch root holding `project`, `remote.git`, the stubs in `bin` and their logs
+ */
+function createReleaseRepo(defaultBranch?: string): string {
+  const root = mkdtempSync(join(tmpdir(), 'presetter-release-pr-'));
+  const branch = defaultBranch ?? 'main';
+
+  writeFileSync(join(root, 'gitconfig'), '');
+  writeExecutable(join(root, 'bin/git-cliff'), ['#!/bin/sh', 'echo v1.2.0']);
+  writeExecutable(join(root, 'bin/presetter'), [
+    '#!/bin/sh',
+    String.raw`printf "%s|%s\n" "$VERSION" "$*" >> "$LOGS/presetter.log"`,
+    'case "$2" in',
+    String.raw`  release:changelog) printf '{ "name": "app", "version": "%s" }\n' "$VERSION" > package.json;;`,
+    '  release:prepare)',
+    '    [ -z "$PREPARE_SIGNAL" ] || kill -"$PREPARE_SIGNAL" "$PPID"',
+    '    [ -z "$PREPARE_EXIT" ] || exit "$PREPARE_EXIT"',
+    String.raw`    printf "%s\n" "$VERSION" > version.txt`,
+    String.raw`    mkdir -p notes && printf "%s\n" "$VERSION" > "notes/v$VERSION.md";;`,
+    'esac',
+  ]);
+  writeExecutable(join(root, 'bin/gh'), [
+    '#!/bin/sh',
+    String.raw`printf "%s\n" "$*" >> "$LOGS/gh.log"`,
+    'case "$1 $2" in',
+    '  "auth status") [ -z "$GH_AUTH_EXIT" ] || exit "$GH_AUTH_EXIT";;',
+    String.raw`  "pr list") printf "%s\n" "$OPEN_PR";;`,
+    '  "pr create") [ -z "$GH_CREATE_EXIT" ] || exit "$GH_CREATE_EXIT";;',
+    'esac',
+  ]);
+
+  mkdirSync(join(root, 'project'));
+  writeFileSync(
+    join(root, 'project/package.json'),
+    '{ "name": "app", "version": "1.0.0" }\n',
+  );
+  writeFileSync(join(root, 'project/version.txt'), '1.0.0\n');
+  if (defaultBranch) {
+    git(root, '.', 'init', '-q', '--bare', '-b', defaultBranch, 'remote.git');
+  } else {
+    git(root, '.', 'init', '-q', '--bare', 'remote.git');
+  }
+  git(root, 'project', 'init', '-q', '-b', branch);
+  git(root, 'project', 'add', '.');
+  git(root, 'project', 'commit', '-q', '-m', 'feat: initial');
+  git(root, 'project', 'remote', 'add', 'origin', '../remote.git');
+  git(root, 'project', 'push', '-q', 'origin', branch);
+  git(root, 'project', 'switch', '-q', '-c', 'feature');
+
+  return root;
+}
+
+/**
+ * run release:pr in the scratch project as presetter does, appending the arguments to the script
+ * @param root the scratch root
+ * @param options how to run it
+ * @param options.env extra variables steering the stubs
+ * @param options.args the arguments given to release:pr
+ * @param options.cwd where to run it, relative to the scratch root
+ * @returns the exit code and stderr of the run
+ */
+function runReleasePr(
+  root: string,
+  options: { env?: Record<string, string>; args?: string; cwd?: string } = {},
+): ReleaseRun {
+  const { env = {}, args = '', cwd = 'project' } = options;
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- intentional test stubbing via a self-created temp bin
+  const { status, stderr } = spawnSync('sh', ['-c', `${RELEASE_PR} ${args}`], {
+    cwd: join(root, cwd),
+    env: { ...createEnv(root), ...env },
+    encoding: 'utf8',
+  });
+
+  return { status, stderr };
+}
+
+/**
+ * run git in the scratch root, isolated from the caller's git configuration
+ * @param root the scratch root
+ * @param cwd where to run git, relative to the scratch root
+ * @param args the git arguments
+ * @returns the trimmed output
+ */
+function git(root: string, cwd: string, ...args: string[]): string {
+  // eslint-disable-next-line sonarjs/no-os-command-from-path -- git is a prerequisite of the scripts under test
+  return execFileSync('git', args, {
+    cwd: join(root, cwd),
+    env: createEnv(root),
+    encoding: 'utf8',
+    stdio: 'pipe',
+  }).trim();
+}
+
+/**
+ * create the environment of a scratch run: the stubs first on PATH and no git configuration or variables of the caller
+ * @param root the scratch root
+ * @returns the environment
+ */
+function createEnv(root: string): NodeJS.ProcessEnv {
+  const inherited = Object.entries(process.env).filter(
+    ([key]) => !key.startsWith('GIT_') && key.toUpperCase() !== 'PATH',
+  );
+
+  return {
+    ...Object.fromEntries(inherited),
+    PATH: [join(root, 'bin'), process.env.PATH].join(delimiter),
+    LOGS: root,
+    GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+}
+
+function hasReleaseBranch(root: string): boolean {
+  return git(root, 'remote.git', 'branch', '--list', 'releases/next') !== '';
+}
+
+function readLog(root: string, name: string): string[] {
+  return readFileSync(join(root, name), 'utf8').trim().split('\n');
+}
+
+function writeExecutable(path: string, lines: string[]): void {
+  mkdirSync(join(path, '..'), { recursive: true });
+  writeFileSync(path, `${lines.join('\n')}\n`);
+  chmodSync(path, 0o755);
+}

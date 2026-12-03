@@ -10,9 +10,9 @@ import {
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join, relative, resolve } from 'node:path';
+import { delimiter, dirname, join, relative, resolve } from 'node:path';
 
-import { resolveAssets, resolvePreset } from 'presetter';
+import { resolveAssets, resolvePreset, resolveScripts } from 'presetter';
 import { describe, expect, it, vi } from 'vitest';
 
 import preset, { DEFAULT_VARIABLES as variables } from '#index';
@@ -116,6 +116,7 @@ describe('fn:preset', () => {
       [
         '#!/bin/sh',
         'if [ "$1" = "rev-parse" ] && [ "$2" = "--show-toplevel" ]; then pwd; exit 0; fi',
+        String.raw`if [ "$1" = "ls-files" ]; then find . -name package.json -not -path ./package.json | sed "s|^\./||"; exit 0; fi`,
         'if [ "$1" = "describe" ]; then echo v1.0.0; exit 0; fi',
         'if [ "$1" = "rev-list" ]; then case "$*" in *packages/changed*|*packages/new*) echo abc123;; esac; exit 0; fi',
         'if [ "$1" = "add" ]; then exit 0; fi',
@@ -138,23 +139,7 @@ describe('fn:preset', () => {
         'done',
       ].join('\n'),
     );
-    writeExecutable(
-      join(bin, 'npm'),
-      [
-        '#!/bin/sh',
-        'if [ "$1" = "pkg" ] && [ "$2" = "set" ]; then',
-        // these strings hold POSIX shell and an embedded node -e snippet, so ${...} is
-        // intentional shell parameter expansion / runtime template syntax, not a JS template literal
-        /* eslint-disable no-template-curly-in-string -- shell/embedded-script literals, not JS templates */
-        '  version="${3#version=}"',
-        '  node -e \'const fs = require("node:fs"); const version = process.argv[1]; const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); pkg.version = version; fs.writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\\n`);\' "$version"',
-        /* eslint-enable no-template-curly-in-string */
-        '  exit 0',
-        'fi',
-        'echo "unexpected npm $*" >&2',
-        'exit 1',
-      ].join('\n'),
-    );
+    writeNpmStub(bin);
 
     // convert the stub bin dir to a posix path so it can be prepended to $PATH inside sh,
     // which uses ':' separators and forward slashes even on Windows (Git Bash);
@@ -250,6 +235,147 @@ describe('fn:preset', () => {
     }
   });
 });
+
+// each case spawns dozens of git processes, which Windows runners take well over the default 5s to finish
+describe('cmd:release:pr', { timeout: 60_000 }, () => {
+  it('should move every package but the ignored and gitignored ones to one version in the release commit', async () => {
+    const { scripts } = await resolveScripts(
+      await resolvePreset(preset, rootContext),
+      rootContext,
+    );
+    const root = mkdtempSync(join(tmpdir(), 'presetter-release-pr-'));
+    const project = join(root, 'project');
+    const env = createReleaseEnv(root);
+
+    writeFileSync(join(root, 'gitconfig'), '');
+    writeFileSync(
+      join(root, 'release-changelog.sh'),
+      scripts['release:changelog']!,
+    );
+    writeNpmStub(join(root, 'bin'));
+    writeExecutable(
+      join(root, 'bin/git-cliff'),
+      [
+        '#!/bin/sh',
+        'case " $* " in *" --bumped-version "*) echo v1.2.0; exit 0;; esac',
+        'while [ "$#" -gt 0 ]; do',
+        '  if [ "$1" = "--output" ]; then echo changelog > "$2"; exit 0; fi',
+        '  shift',
+        'done',
+      ].join('\n'),
+    );
+    // stand in for presetter, which runs the preset's release:changelog and finds no release:prepare
+    writeExecutable(
+      join(root, 'bin/presetter'),
+      [
+        '#!/bin/sh',
+        '[ "$2" = release:changelog ] || exit 0',
+        'shift 3',
+        String.raw`exec sh -c "$(cat "$LOGS/release-changelog.sh") \"\$@\"" sh "$@"`,
+      ].join('\n'),
+    );
+    writeExecutable(
+      join(root, 'bin/gh'),
+      ['#!/bin/sh', String.raw`printf "%s\n" "$*" >> "$LOGS/gh.log"`].join(
+        '\n',
+      ),
+    );
+    writePackage(project, '@acme/root');
+    writePackage(join(project, 'packages/a'), '@acme/a');
+    writePackage(join(project, 'packages/b'), '@acme/b');
+    writePackage(join(project, 'e2e'), '@acme/fixture');
+    writePackage(join(project, '.next'), '@acme/build-output');
+    writeFileSync(join(project, '.gitignore'), '.next\n');
+
+    try {
+      runShell(
+        [
+          'set -e',
+          'git init -q --bare remote.git',
+          'cd project',
+          'git init -q -b main',
+          'git add .',
+          'git commit -q -m "feat: initial"',
+          'git remote add origin ../remote.git',
+          'git push -q origin main',
+          'git remote set-head origin main',
+          'git switch -q -c feature',
+          `${scripts['release:pr']!} --ignore ./e2e`,
+          'git clone -q -b releases/next ../remote.git ../released',
+        ].join('\n'),
+        root,
+        env,
+      );
+
+      expect(
+        Object.fromEntries(
+          ['.', 'packages/a', 'packages/b', 'e2e'].map((path) => [
+            path,
+            readVersion(join(root, 'released', path)),
+          ]),
+        ),
+      ).toEqual({
+        '.': '1.2.0',
+        'packages/a': '1.2.0',
+        'packages/b': '1.2.0',
+        'e2e': '0.0.0',
+      });
+      expect(readVersion(join(project, '.next'))).toBe('0.0.0');
+      expect(readFileSync(join(root, 'gh.log'), 'utf8')).toContain(
+        'pr create --base main --head releases/next --title chore(release): publish v1.2.0',
+      );
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+});
+
+/**
+ * create the environment of a scratch release run: the stubs first on PATH and no git configuration of the caller
+ * @param root the scratch root holding the stubs in `bin`
+ * @returns the environment
+ */
+function createReleaseEnv(root: string): NodeJS.ProcessEnv {
+  const inherited = Object.entries(process.env).filter(
+    ([key]) => !key.startsWith('GIT_') && key.toUpperCase() !== 'PATH',
+  );
+
+  return {
+    ...Object.fromEntries(inherited),
+    PATH: [join(root, 'bin'), process.env.PATH].join(delimiter),
+    LOGS: root,
+    GIT_CONFIG_GLOBAL: join(root, 'gitconfig'),
+    GIT_CONFIG_NOSYSTEM: '1',
+    GIT_AUTHOR_NAME: 'test',
+    GIT_AUTHOR_EMAIL: 'test@example.com',
+    GIT_COMMITTER_NAME: 'test',
+    GIT_COMMITTER_EMAIL: 'test@example.com',
+  };
+}
+
+/**
+ * stub npm with a `pkg set version=<version>` that rewrites the version in the package.json of the working directory
+ * @param bin the directory of the stubs
+ */
+function writeNpmStub(bin: string): void {
+  writeExecutable(
+    join(bin, 'npm'),
+    [
+      '#!/bin/sh',
+      'if [ "$1" = "pkg" ] && [ "$2" = "set" ]; then',
+      // these strings hold POSIX shell and an embedded node -e snippet, so ${...} is
+      // intentional shell parameter expansion / runtime template syntax, not a JS template literal
+      /* eslint-disable no-template-curly-in-string -- shell/embedded-script literals, not JS templates */
+      '  version="${3#version=}"',
+      '  node -e \'const fs = require("node:fs"); const version = process.argv[1]; const pkg = JSON.parse(fs.readFileSync("package.json", "utf8")); pkg.version = version; fs.writeFileSync("package.json", `${JSON.stringify(pkg, null, 2)}\\n`);\' "$version"',
+      /* eslint-enable no-template-curly-in-string */
+      '  exit 0',
+      'fi',
+      'echo "unexpected npm $*" >&2',
+      'exit 1',
+    ].join('\n'),
+  );
+}
 
 /**
  * create a scratch repo whose staged changes cover a package with a config, one without, and a dependency
