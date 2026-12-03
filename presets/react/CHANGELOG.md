@@ -1,6 +1,33 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/react:** React overrides and suppressions must use supported @eslint-react rule names. JSX prop sorting, boolean prop naming and other unmapped conventions are dropped. New recommended diagnostics remain enabled. React/Next presets require Node 20.19 or newer, and the React preset requires ESLint 9.36 or newer within major version 9. (#14) (2c2ae0b)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+
+
+### ⚙️ Continuous Integrations
+
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+* **storybook:** allow longer story and story-helper files (#31) (9b46318)
+
+
+### 🐞 Bug Fixes
+
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
+* **preset-react:** allow PascalCase context names in .ts files (#68) (dc04bcf)
+* **preset-react:** pass staged files to presetter run after -- (#67) (f0c1fa6)
 # 9.1.0 (2026-07-26)
 
 

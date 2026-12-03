@@ -1,6 +1,56 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/essentials:** Rename consumer import/* rules, settings and ESLint directives to import-x/*. Map import/enforce-node-protocol-usage to unicorn/prefer-node-protocol and remove its always/never option. (#11) (4f3b0ae)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **preset/essentials:** Upgrade Vitest, its coverage and browser packages to version 5, use the updated Storybook dependency ranges, and regenerate configuration with Presetter. Replace removed Vitest APIs in consumer tests. (#22) (436e587)
+* **presetter:** preset-essentials now sets `compilerOptions.types` from the project's `@types/*` devDependencies. On TypeScript 5, type packages the project does not list there itself, such as ones hoisted from a workspace root or listed under `dependencies`, are no longer included automatically; add them to `devDependencies` or import them explicitly. Projects without any `@types/*` devDependency are unaffected. preset-hybrid's CommonJS build now resolves with `bundler`, which TypeScript 5 rejects alongside `module: commonjs`, so it needs TypeScript 6 or later, like preset-cjs. preset-next now defines its own `build`, `dev` and `start` tasks, so `run build` in a preset-next project runs `next build` instead of essentials' TypeScript build. (#27) (ec8dac8)
+* **preset:** emitted ESM no longer has __dirname and __filename rewritten. Use import.meta.dirname and import.meta.filename, which every supported Node.js version provides. (#32) (5036b1e)
+* **presetter:** `run` now fires `pre<task>` and `post<task>` defined by presets and presetter.config.ts, including for tasks nested in `run-s` and `run-p`. Steps that were silently skipped, such as `pretest:unit:*` before `test:coverage` or `pretest:e2e:*` before `test:e2e`, now run. A package.json delegate such as `"pretest": "run pretest"` is redundant; remove it. (#44) (ecdaea6)
+
+
+### ⚙️ Continuous Integrations
+
+* release through a Release PR and share previews as tarballs (#39) (df765b5)
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+* **preset:** auto-detect vitest setup and global-setup files (#25) (18d2dc1)
+* **essentials:** scope setup files to their folders (#50) (d482ae6)
+* **essentials:** skip files prettier cannot parse in lint:prettier (#62) (ad0a1ac)
+* **ci:** add a shared publish action and reusable workflow (#69) (0002c6a)
+* **essentials:** provide release:pr with a release:prepare hook (#70) (99cff77)
+* **essentials:** let release:pr take an explicit version (#79) (f423e84)
+* **essentials:** list breaking changes first in changelogs (#81) (c0b04be)
+
+
+### 🐞 Bug Fixes
+
+* **essentials:** run lint-staged through presetter (#28) (54d954d)
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
+* **presetter:** relay SIGINT, SIGTERM and SIGHUP to the running script (#59) (12e1284)
+* **essentials:** keep VERSION out of release:pr's push hooks (#78) (9bb163c)
+* **essentials:** regenerate the changelog config and fill the PR body in release:pr (#83) (c47623a)
+
+
+### 📚 Documentation
+
+* explain TypeScript 7 compiler and v6 API aliases (#20) (0226f72)
+
+
+### 🛠 Builds
+
+* replace tsx with jiti (#34) (32607e2)
 # 9.1.0 (2026-07-26)
 
 

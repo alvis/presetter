@@ -1,6 +1,105 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* **preset/essentials:** Rename consumer import/* rules, settings and ESLint directives to import-x/*. Map import/enforce-node-protocol-usage to unicorn/prefer-node-protocol and remove its always/never option. (#11) (4f3b0ae)
+* **preset/react:** React overrides and suppressions must use supported @eslint-react rule names. JSX prop sorting, boolean prop naming and other unmapped conventions are dropped. New recommended diagnostics remain enabled. React/Next presets require Node 20.19 or newer, and the React preset requires ESLint 9.36 or newer within major version 9. (#14) (2c2ae0b)
+* Node.js 20 is no longer supported. (#16) (595f324)
+* **preset/essentials:** ESLint 10 is required. React 5 renames namespaces and removes JSX tracking, duplicate-props, string-ref and destructuring checks; recommended additions can report new diagnostics. (#17) (d83dcd6)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **preset/essentials:** Upgrade Vitest, its coverage and browser packages to version 5, use the updated Storybook dependency ranges, and regenerate configuration with Presetter. Replace removed Vitest APIs in consumer tests. (#22) (436e587)
+* **presetter:** preset-essentials now sets `compilerOptions.types` from the project's `@types/*` devDependencies. On TypeScript 5, type packages the project does not list there itself, such as ones hoisted from a workspace root or listed under `dependencies`, are no longer included automatically; add them to `devDependencies` or import them explicitly. Projects without any `@types/*` devDependency are unaffected. preset-hybrid's CommonJS build now resolves with `bundler`, which TypeScript 5 rejects alongside `module: commonjs`, so it needs TypeScript 6 or later, like preset-cjs. preset-next now defines its own `build`, `dev` and `start` tasks, so `run build` in a preset-next project runs `next build` instead of essentials' TypeScript build. (#27) (ec8dac8)
+* **preset:** emitted ESM no longer has __dirname and __filename rewritten. Use import.meta.dirname and import.meta.filename, which every supported Node.js version provides. (#32) (5036b1e)
+* **presetter:** `presetter bootstrap --projects` is now `--project` (`-p`) and `--packages` is now `--package` (`-P`); each takes one value per occurrence, so repeat the flag, use commas, or pass project globs as arguments (`presetter bootstrap . packages/*`). Unknown flags and commands, and a bare `presetter`, now fail with a non-zero exit code; put task arguments after `--`. (#38) (1f0eb9a)
+* **presetter:** `run` now fires `pre<task>` and `post<task>` defined by presets and presetter.config.ts, including for tasks nested in `run-s` and `run-p`. Steps that were silently skipped, such as `pretest:unit:*` before `test:coverage` or `pretest:e2e:*` before `test:e2e`, now run. A package.json delegate such as `"pretest": "run pretest"` is redundant; remove it. (#44) (ecdaea6)
+* **storybook:** @presetter/preset-storybook now requires storybook, @storybook/addon-a11y, @storybook/addon-vitest and eslint-plugin-storybook ^11.0.0. Upgrade them with the preset, then fix any story the new storybook/static-csf-properties lint rule reports. The Vitest Storybook plugin now starts Storybook with `npx storybook dev --ci`. (#74) (602fb6c)
+
+
+### ♻️ Chores
+
+* exclude website and e2e from coverage (#56) (03bb014)
+* slim root presetter config to repo-specific overrides (#58) (e6bb85e)
+
+
+### ⚙️ Continuous Integrations
+
+* set up pnpm and node lts with pnpm/setup (#29) (a49089f)
+* release through a Release PR and share previews as tarballs (#39) (df765b5)
+* **preview:** offer a next phase for preview builds (#47) (432e7c4)
+* **preview:** name preview tarballs with their commit date (#48) (615d7d3)
+* run the shared quality action in test, coverage and style workflows (#64) (9d35357)
+* measure pull request coverage and fix workflow drift (#75) (de003cc)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+* **preset:** auto-detect vitest setup and global-setup files (#25) (18d2dc1)
+* **storybook:** allow longer story and story-helper files (#31) (9b46318)
+* **presetter:** merge keyed items only into existing matches (#53) (f67a742)
+* **essentials:** scope setup files to their folders (#50) (d482ae6)
+* **essentials:** skip files prettier cannot parse in lint:prettier (#62) (ad0a1ac)
+* **ci:** add shared quality action and reusable workflow (#63) (04d8135)
+* **ci:** add a shared publish action and reusable workflow (#69) (0002c6a)
+* **essentials:** provide release:pr with a release:prepare hook (#70) (99cff77)
+* **essentials:** let release:pr take an explicit version (#79) (f423e84)
+* **essentials:** list breaking changes first in changelogs (#81) (c0b04be)
+
+
+### 🐞 Bug Fixes
+
+* **website:** use package subpath imports for typechecking (#21) (1007d54)
+* **preset/next:** allow route-handler method exports (#18) (5d0b835)
+* **essentials:** run lint-staged through presetter (#28) (54d954d)
+* **preset:** read preset names from package.json natively (#33) (d176dc0)
+* **presetter:** replace the deprecated callsite-record with sherlog (#41) (8364345)
+* **monorepo:** run lint-staged per package from the root pre-commit hook (#40) (41e55bf)
+* **presetter:** relay SIGINT, SIGTERM and SIGHUP to the running script (#59) (12e1284)
+* **presetter:** drop the separator pnpm forwards after -- (#60) (c4ae77b)
+* **preset-react:** allow PascalCase context names in .ts files (#68) (dc04bcf)
+* **preset-react:** pass staged files to presetter run after -- (#67) (f0c1fa6)
+* **preset-strict:** turn off 13 unicorn recommended rules (#73) (5bd470c)
+* **essentials:** keep VERSION out of release:pr's push hooks (#78) (9bb163c)
+* **essentials:** regenerate the changelog config and fill the PR body in release:pr (#83) (c47623a)
+
+
+### 💎 Styles
+
+* **presetter:** apply lint formatting to scripts (#61) (f31ee39)
+
+
+### 📚 Documentation
+
+* explain TypeScript 7 compiler and v6 API aliases (#20) (0226f72)
+* swap in mascot demo and add homepage explainer (#24) (f517de4)
+* **website:** rebuild the homepage and site footer (#26) (12071cc)
+* explain how to install pre-release builds (#46) (d61c0f1)
+* document the shared quality workflow (#65) (ec6df67)
+* document the shared publish workflow (#71) (30c8b67)
+
+
+### 📦 Code Refactoring
+
+* **presetter:** move project-root resolution out of the CLI entry (#37) (1984fb9)
+* **presetter:** parse run scripts with sh-syntax AST (#35) (d566baf)
+
+
+### 🚨 Tests
+
+* **e2e:** repair consumer installs and ignore ESLint 9 warnings (#12) (26d2097)
+* **e2e:** stop requiring unrs-resolver build approval (#30) (3414f13)
+* cover quoted run arguments and storybook setup detection (#57) (7f832a0)
+
+
+### 🛠 Builds
+
+* replace tsx with jiti (#34) (32607e2)
+* **deps:** upgrade dependencies (#36) (39e26cf)
+* **deps:** upgrade sh-syntax to 0.8.7 (#42) (755c6a0)
 # 9.1.0 (2026-07-26)
 
 

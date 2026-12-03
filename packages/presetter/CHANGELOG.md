@@ -1,6 +1,54 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.0 (2026-12-03)
+
+
+### 💥 Breaking Changes
+
+* Node.js 20 is no longer supported. (#16) (595f324)
+* Use Node.js ^22.13.0 || ^24.0.0 || >=26.0.0. Node 23 and 25 are no longer accepted. (#23) (76b6cab)
+* **preset/essentials:** Upgrade Vitest, its coverage and browser packages to version 5, use the updated Storybook dependency ranges, and regenerate configuration with Presetter. Replace removed Vitest APIs in consumer tests. (#22) (436e587)
+* **presetter:** preset-essentials now sets `compilerOptions.types` from the project's `@types/*` devDependencies. On TypeScript 5, type packages the project does not list there itself, such as ones hoisted from a workspace root or listed under `dependencies`, are no longer included automatically; add them to `devDependencies` or import them explicitly. Projects without any `@types/*` devDependency are unaffected. preset-hybrid's CommonJS build now resolves with `bundler`, which TypeScript 5 rejects alongside `module: commonjs`, so it needs TypeScript 6 or later, like preset-cjs. preset-next now defines its own `build`, `dev` and `start` tasks, so `run build` in a preset-next project runs `next build` instead of essentials' TypeScript build. (#27) (ec8dac8)
+* **presetter:** `presetter bootstrap --projects` is now `--project` (`-p`) and `--packages` is now `--package` (`-P`); each takes one value per occurrence, so repeat the flag, use commas, or pass project globs as arguments (`presetter bootstrap . packages/*`). Unknown flags and commands, and a bare `presetter`, now fail with a non-zero exit code; put task arguments after `--`. (#38) (1f0eb9a)
+* **presetter:** `run` now fires `pre<task>` and `post<task>` defined by presets and presetter.config.ts, including for tasks nested in `run-s` and `run-p`. Steps that were silently skipped, such as `pretest:unit:*` before `test:coverage` or `pretest:e2e:*` before `test:e2e`, now run. A package.json delegate such as `"pretest": "run pretest"` is redundant; remove it. (#44) (ecdaea6)
+
+
+### ✨ Features
+
+* **preset-strict:** adopt Unicorn recommended checks (#19) (6b38104)
+* **presetter:** merge keyed items only into existing matches (#53) (f67a742)
+* **essentials:** provide release:pr with a release:prepare hook (#70) (99cff77)
+
+
+### 🐞 Bug Fixes
+
+* **presetter:** replace the deprecated callsite-record with sherlog (#41) (8364345)
+* **presetter:** relay SIGINT, SIGTERM and SIGHUP to the running script (#59) (12e1284)
+* **presetter:** drop the separator pnpm forwards after -- (#60) (c4ae77b)
+
+
+### 💎 Styles
+
+* **presetter:** apply lint formatting to scripts (#61) (f31ee39)
+
+
+### 📦 Code Refactoring
+
+* **presetter:** move project-root resolution out of the CLI entry (#37) (1984fb9)
+* **presetter:** parse run scripts with sh-syntax AST (#35) (d566baf)
+
+
+### 🚨 Tests
+
+* cover quoted run arguments and storybook setup detection (#57) (7f832a0)
+
+
+### 🛠 Builds
+
+* replace tsx with jiti (#34) (32607e2)
+* **deps:** upgrade dependencies (#36) (39e26cf)
+* **deps:** upgrade sh-syntax to 0.8.7 (#42) (755c6a0)
 # 9.1.0 (2026-07-26)
 
 
