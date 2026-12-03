@@ -50,12 +50,10 @@ const HERO_DONE_STEP = 5;
 function HeroCopy(): ReactNode {
   return (
     <div className={styles.copy}>
-      <Link className={styles.release} to="/blog/presetter-v9-release">
+      <Link className={styles.release} to="/blog/presetter-v10-release">
         <span aria-hidden="true" className={styles.releaseDot} />
-        <span className={styles.releaseTag}>v9</span>
-        <span>
-          Scoped packages, git-cliff releases, and new runtime presets
-        </span>
+        <span className={styles.releaseTag}>v10</span>
+        <span>ESLint 10, Vitest 5, tsrs builds, and shared CI</span>
         <span aria-hidden="true">→</span>
       </Link>
       <p className={styles.eyebrow}>
