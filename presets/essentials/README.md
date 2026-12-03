@@ -669,11 +669,11 @@ For monorepos, use [`@presetter/preset-monorepo`](../preset-monorepo) which orch
 `release:pr` prepares a release as a pull request instead of a local commit and tag:
 
 1. refuses to run below the repository root, from `releases/next`, on a working tree with any change (untracked files included), with a version that isn't a semantic version without build metadata, with a phase holding anything but letters, digits, dots and hyphens, or without `git-cliff` and a signed-in `gh`;
-2. fetches the tags and the default branch, which origin's `HEAD` names (falling back to `origin/HEAD`, then `main`), and resets `releases/next` to it;
+2. fetches the tags and the default branch, which origin's `HEAD` names (falling back to `origin/HEAD`, then `main`), resets `releases/next` to it and regenerates the configuration there with `presetter bootstrap`, so the version and changelog follow the current `cliff.yaml` rather than the one last bootstrapped. It refuses to go on when that changes a file the default branch tracks or doesn't ignore, so commit the regenerated output on the default branch first;
 3. takes the first argument as the version when it starts with `<major>.<minor>.<patch>`, optionally prefixed with `v`, such as `2.1.0` or `v2.1.0-rc.0`; otherwise it computes the version with `git-cliff --bumped-version`, adding `-<phase>` when the first argument is a phase. Either way, it refuses a version already tagged on `origin`;
 4. runs the project's own `release:changelog` with `VERSION` set, passing on any further arguments;
 5. runs `release:prepare` if the project or a preset defines one, with `VERSION` set, then stages every change, new files included; a failing hook fails the release;
-6. commits `chore(release): publish v<version>`, force-pushes `releases/next`, and opens the Release PR against the default branch with `gh`, or retitles the one already open from this repository;
+6. commits `chore(release): publish v<version>`, force-pushes `releases/next`, and opens the Release PR against the default branch with `gh`, or retitles the one already open from this repository. Its description says how to publish and carries the version's git-cliff section, which the GitHub release note is built from: the shared publish workflow writes the same note when you publish from a GitHub release, and takes the section from `CHANGELOG.md` when it publishes on push. The description is cut with a pointer to `CHANGELOG.md` when it would exceed GitHub's limit;
 7. switches back to where it started, also on failure or interruption. Uncommitted release changes are discarded on the way, while a commit already made stays on the local `releases/next`.
 
 Squash-merge the Release PR to release it. When your publish workflow runs on push, as the shared publish workflow does for Release PRs, the merge publishes the version. If you publish from GitHub releases instead, the merge only lands the version and changelog, and publishing the GitHub release for `v<version>` publishes it.
@@ -695,7 +695,7 @@ Use `release:prepare` for anything else that must carry the new version, such as
 }
 ```
 
-The hook and `release:changelog` run on `releases/next`, so `package.json` and `presetter.config.ts` are the default branch's, while the preset templates and the `presetter` binary come from the `node_modules` already installed. `release:pr` needs `git`, `git-cliff`, a signed-in [`gh`](https://cli.github.com) and a POSIX shell, so on Windows run it from Git Bash or WSL.
+The bootstrap, the hook and `release:changelog` run on `releases/next`, so `package.json` and `presetter.config.ts` are the default branch's, while the preset templates and the `presetter` binary come from the `node_modules` already installed. `release:pr` needs `git`, `git-cliff`, a signed-in [`gh`](https://cli.github.com) and a POSIX shell, so on Windows run it from Git Bash or WSL.
 
 ### Changelog
 

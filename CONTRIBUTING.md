@@ -255,7 +255,8 @@ $ npm run release:pr
 $ npm run release:pr -- rc.1
 ```
 
-The script rebuilds the `releases/next` branch as `main` plus one release commit (versions and changelogs), then opens or updates its pull request.
+The script rebuilds the `releases/next` branch as `main` plus one release commit (versions and changelogs), then opens or updates its pull request, whose description carries the release note.
+It regenerates the configuration on that branch first and stops if `main` lacks the regenerated output, so commit that on `main` and run it again.
 Merging the pull request prepares the release; it publishes nothing.
 
 To publish, create a GitHub release with a new tag `v<version>` on the merged commit, and publish it.

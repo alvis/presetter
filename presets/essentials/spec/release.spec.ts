@@ -75,12 +75,89 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           'auth status',
           PR_LIST,
           expect.stringMatching(
-            /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0 --body Merging this publishes v1\.2\.0 when your publish workflow runs on push; if you publish from GitHub releases, publish the release for v1\.2\.0 after merging\.$/,
+            /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0 --body-file \S+$/,
           ),
         ]);
         expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
           'feature',
         );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should fill the Release PR with the release note of the new version and remove the body file afterwards', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        git(
+          root,
+          'project',
+          'commit',
+          '-q',
+          '--allow-empty',
+          '-m',
+          'feat!: drop the legacy API',
+        );
+        git(root, 'project', 'push', '-q', 'origin', 'HEAD:trunk');
+
+        expect(runReleasePr(root)).toEqual(SUCCEEDED);
+        expect(readFileSync(join(root, 'body.md'), 'utf8')).toBe(
+          [
+            'Prepares v1.2.0: sets each released package to 1.2.0 and updates the changelog.',
+            '',
+            '**To publish:** squash-merge this PR, keeping its title, so a publish workflow that runs on push publishes it; otherwise, publish a GitHub release tagged `v1.2.0` on the merged commit.',
+            '',
+            '### Regenerated',
+            '- feat!: drop the legacy API',
+            '- feat: initial',
+            '',
+          ].join('\n'),
+        );
+        expect(existsSync(readLog(root, 'body-path.log')[0]!)).toBe(false);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should regenerate the configuration from the default branch before it writes the release note and the changelog', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root)).toEqual(SUCCEEDED);
+        expect(readLog(root, 'calls.log')).toEqual([
+          'presetter bootstrap',
+          expect.stringMatching(
+            /^git-cliff --config \S+\/cliff\.yaml --bumped-version$/,
+          ),
+          expect.stringMatching(
+            /^git-cliff --config \S+\/cliff\.yaml --unreleased --tag v1\.2\.0 --strip all$/,
+          ),
+          'presetter run release:changelog --',
+          'presetter run release:prepare',
+        ]);
+        expect(readFileSync(join(root, 'body.md'), 'utf8')).not.toContain(
+          'Stale',
+        );
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
+    it('should cut a release note over the PR body limit and point to CHANGELOG.md', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        expect(runReleasePr(root, { env: { BIG_NOTES: '1' } })).toEqual(
+          SUCCEEDED,
+        );
+
+        const body = readFileSync(join(root, 'body.md'), 'utf8');
+
+        expect(body.length).toBeLessThanOrEqual(65_536);
+        expect(body).toContain('- change 0000, long enough to fill the line\n');
+        expect(body).not.toContain('- change 1999');
+        expect(body).toMatch(/\n\n.+CHANGELOG\.md for the rest\._\n$/);
       } finally {
         rmSync(root, { force: true, recursive: true });
       }
@@ -97,11 +174,12 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           git(root, 'remote.git', 'log', '-1', '--format=%s', 'releases/next'),
         ).toBe('chore(release): publish v1.2.0-alpha.0');
         expect(readLog(root, 'presetter.log')).toEqual([
+          '|bootstrap',
           '1.2.0-alpha.0|run release:changelog -- --ignore e2e',
           '1.2.0-alpha.0|run release:prepare',
         ]);
         expect(readLog(root, 'gh.log')[2]).toMatch(
-          /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0-alpha\.0 --body /,
+          /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0-alpha\.0 --body-file /,
         );
       } finally {
         rmSync(root, { force: true, recursive: true });
@@ -114,6 +192,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
       try {
         expect(runReleasePr(root, { args: 'alpha.0' })).toEqual(SUCCEEDED);
         expect(readLog(root, 'presetter.log')).toEqual([
+          '|bootstrap',
           '1.2.0-alpha.0|run release:changelog --',
           '1.2.0-alpha.0|run release:prepare',
         ]);
@@ -153,11 +232,15 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
             ),
           ).toBe(`chore(release): publish v${version}`);
           expect(readLog(root, 'presetter.log')).toEqual([
+            '|bootstrap',
             `${version}|run release:changelog -- --ignore e2e`,
             `${version}|run release:prepare`,
           ]);
           expect(readLog(root, 'gh.log')[2]).toContain(
-            `pr create --base trunk --head releases/next --title chore(release): publish v${version} --body Merging this publishes v${version} `,
+            `pr create --base trunk --head releases/next --title chore(release): publish v${version} --body-file `,
+          );
+          expect(readLog(root, 'body.md')[0]).toBe(
+            `Prepares v${version}: sets each released package to ${version} and updates the changelog.`,
           );
         } finally {
           rmSync(root, { force: true, recursive: true });
@@ -181,7 +264,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           'auth status',
           PR_LIST,
           expect.stringMatching(
-            /^pr edit 7 --title chore\(release\): publish v1\.2\.0 --body /,
+            /^pr edit 7 --title chore\(release\): publish v1\.2\.0 --body-file /,
           ),
         ]);
       } finally {
@@ -363,7 +446,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           stderr: expect.stringContaining('v1.2.0 is already tagged'),
         });
         expect(hasReleaseBranch(root)).toBe(false);
-        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+        expect(readLog(root, 'presetter.log')).toEqual(['|bootstrap']);
         expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
           'feature',
         );
@@ -384,7 +467,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           stderr: expect.stringContaining('v2.0.0-rc.0 is already tagged'),
         });
         expect(hasReleaseBranch(root)).toBe(false);
-        expect(existsSync(join(root, 'presetter.log'))).toBe(false);
+        expect(readLog(root, 'presetter.log')).toEqual(['|bootstrap']);
         expect(git(root, 'project', 'symbolic-ref', '--short', 'HEAD')).toBe(
           'feature',
         );
@@ -395,6 +478,35 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
   });
 
   describe('failures', () => {
+    it.each([
+      { change: 'a tracked file', path: 'version.txt' },
+      { change: 'an untracked file', path: 'tsconfig.json' },
+    ])(
+      'should refuse to release when presetter bootstrap changes $change and return to a clean previous branch',
+      ({ path }) => {
+        const root = createReleaseRepo('trunk');
+
+        try {
+          expect(
+            runReleasePr(root, { env: { BOOTSTRAP_DIRTY: path } }),
+          ).toEqual({
+            status: 1,
+            stderr: expect.stringContaining(
+              'release:pr: presetter bootstrap changed the files above, so commit its regenerated output on trunk first\n',
+            ),
+          });
+          expect(hasReleaseBranch(root)).toBe(false);
+          expect(readLog(root, 'presetter.log')).toEqual(['|bootstrap']);
+          expect([
+            git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
+            git(root, 'project', 'status', '--porcelain'),
+          ]).toEqual(['feature', '']);
+        } finally {
+          rmSync(root, { force: true, recursive: true });
+        }
+      },
+    );
+
     it('should fail without pushing and return to a clean previous branch when release:prepare fails', () => {
       const root = createReleaseRepo('trunk');
 
@@ -423,6 +535,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           stderr: expect.any(String),
         });
         expect(hasReleaseBranch(root)).toBe(true);
+        expect(existsSync(readLog(root, 'body-path.log')[0]!)).toBe(false);
         expect([
           git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
           git(root, 'project', 'status', '--porcelain'),
@@ -462,10 +575,25 @@ function createReleaseRepo(defaultBranch?: string): string {
   const branch = defaultBranch ?? 'main';
 
   writeFileSync(join(root, 'gitconfig'), '');
-  writeExecutable(join(root, 'bin/git-cliff'), ['#!/bin/sh', 'echo v1.2.0']);
+  // print the bumped version, or the release notes: the heading the config holds, then every commit subject
+  writeExecutable(join(root, 'bin/git-cliff'), [
+    '#!/bin/sh',
+    String.raw`printf "git-cliff %s\n" "$*" >> "$LOGS/calls.log"`,
+    'case " $* " in *" --bumped-version "*) echo v1.2.0; exit 0;; esac',
+    String.raw`[ -z "$BIG_NOTES" ] || { awk "BEGIN { for (i = 0; i < 2000; i++) printf \"- change %04d, long enough to fill the line\\n\", i }"; exit 0; }`,
+    'cat "$2"',
+    'git log --format="- %s"',
+  ]);
+  // stand in for presetter: bootstrap regenerates the root cliff.yaml and, when asked, dirties a file
   writeExecutable(join(root, 'bin/presetter'), [
     '#!/bin/sh',
     String.raw`printf "%s|%s\n" "$VERSION" "$*" >> "$LOGS/presetter.log"`,
+    String.raw`printf "presetter %s\n" "$*" >> "$LOGS/calls.log"`,
+    'case "$1" in bootstrap)',
+    String.raw`  printf "%s\n" "### Regenerated" > cliff.yaml`,
+    String.raw`  [ -z "$BOOTSTRAP_DIRTY" ] || printf "%s\n" regenerated > "$BOOTSTRAP_DIRTY"`,
+    '  exit 0;;',
+    'esac',
     'case "$2" in',
     String.raw`  release:changelog) printf '{ "name": "app", "version": "%s" }\n' "$VERSION" > package.json;;`,
     '  release:prepare)',
@@ -479,6 +607,8 @@ function createReleaseRepo(defaultBranch?: string): string {
     '#!/bin/sh',
     String.raw`printf "%s\n" "$*" >> "$LOGS/gh.log"`,
     String.raw`printf "gh %s %s|%s|%s\n" "$1" "$2" "$(printenv VERSION || echo unset)" "$(printenv PRERELEASE || echo unset)" >> "$LOGS/env.log"`,
+    // keep the body file, which release:pr removes when it ends, and where it was
+    String.raw`previous=""; for arg; do if [ "$previous" = --body-file ]; then printf "%s\n" "$arg" > "$LOGS/body-path.log"; cat "$arg" > "$LOGS/body.md"; fi; previous="$arg"; done`,
     'case "$1 $2" in',
     '  "auth status") [ -z "$GH_AUTH_EXIT" ] || exit "$GH_AUTH_EXIT";;',
     String.raw`  "pr list") printf "%s\n" "$OPEN_PR";;`,
@@ -492,6 +622,9 @@ function createReleaseRepo(defaultBranch?: string): string {
     '{ "name": "app", "version": "1.0.0" }\n',
   );
   writeFileSync(join(root, 'project/version.txt'), '1.0.0\n');
+  // the generated changelog configuration, ignored as presetter's gitignore does, left from an older bootstrap
+  writeFileSync(join(root, 'project/.gitignore'), '/cliff.yaml\n');
+  writeFileSync(join(root, 'project/cliff.yaml'), '### Stale\n');
   if (defaultBranch) {
     git(root, '.', 'init', '-q', '--bare', '-b', defaultBranch, 'remote.git');
   } else {
