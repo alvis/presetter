@@ -10,6 +10,20 @@ Migrate your existing projects to Presetter with confidence. These guides provid
 
 ## Version Migrations
 
+### 🆙 From Presetter v9 to v10
+
+Upgrade your existing Presetter v9 projects to v10's ESLint 10, Vitest 5, tsrs and Storybook 11 toolchain and its stricter CLI.
+
+**Benefits:**
+
+- ✅ ESLint 10 with import-x, Unicorn and the `@eslint-react` rules
+- ✅ Vitest 5 projects that detect their own setup files
+- ✅ Faster builds with tsrs and a single `tsc-alias` pass
+- ✅ A strict CLI, with pre and post hooks around every task
+- ✅ A preset-provided `release:pr` with a `release:prepare` hook, plus shared CI workflows
+
+[**Start v9→v10 Migration →**](./v9-to-v10.md)
+
 ### 🆙 From Presetter v8 to v9
 
 Upgrade your existing Presetter v8 projects to v9's scoped namespace, TypeScript 6 baseline, git-cliff release flow, and standardized scripts.

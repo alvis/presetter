@@ -1,5 +1,5 @@
 ---
-sidebar_position: 2
+sidebar_position: 4
 title: Presetter v8 to v9 Migration
 description: Complete guide for upgrading your Presetter setup from v8 to v9
 ---

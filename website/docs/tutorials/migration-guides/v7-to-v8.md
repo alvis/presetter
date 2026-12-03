@@ -1,5 +1,5 @@
 ---
-sidebar_position: 3
+sidebar_position: 5
 title: Presetter v7 to v8 Migration
 description: Complete guide for upgrading your Presetter setup from v7 to v8
 ---
