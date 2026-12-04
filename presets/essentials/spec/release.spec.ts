@@ -86,6 +86,32 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
       }
     });
 
+    it('should format every file the release stages with lint:prettier before it commits, leaving out a removed file', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        writeFileSync(join(root, 'project/legacy.txt'), 'legacy\n');
+        git(root, 'project', 'add', 'legacy.txt');
+        git(root, 'project', 'commit', '-q', '-m', 'chore: add a legacy file');
+        git(root, 'project', 'push', '-q', 'origin', 'HEAD:trunk');
+
+        expect(
+          runReleasePr(root, { env: { PREPARE_REMOVE: 'legacy.txt' } }),
+        ).toEqual(SUCCEEDED);
+        expect(readLog(root, 'presetter.log').at(-1)).toBe(
+          '|run lint:prettier -- CHANGELOG.md notes/v1.2.0.md package.json version.txt',
+        );
+        expect(
+          git(root, 'remote.git', 'show', 'releases/next:CHANGELOG.md'),
+        ).toBe('- feat: initial');
+        expect(
+          git(root, 'remote.git', 'ls-tree', '--name-only', 'releases/next'),
+        ).not.toContain('legacy.txt');
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
     it('should fill the Release PR with the release note of the new version and remove the body file afterwards', () => {
       const root = createReleaseRepo('trunk');
 
@@ -135,6 +161,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           ),
           'presetter run release:changelog --',
           'presetter run release:prepare',
+          'presetter run lint:prettier -- CHANGELOG.md notes/v1.2.0.md package.json version.txt',
         ]);
         expect(readFileSync(join(root, 'body.md'), 'utf8')).not.toContain(
           'Stale',
@@ -177,6 +204,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           '|bootstrap',
           '1.2.0-alpha.0|run release:changelog -- --ignore e2e',
           '1.2.0-alpha.0|run release:prepare',
+          '|run lint:prettier -- CHANGELOG.md notes/v1.2.0-alpha.0.md package.json version.txt',
         ]);
         expect(readLog(root, 'gh.log')[2]).toMatch(
           /^pr create --base trunk --head releases\/next --title chore\(release\): publish v1\.2\.0-alpha\.0 --body-file /,
@@ -195,6 +223,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
           '|bootstrap',
           '1.2.0-alpha.0|run release:changelog --',
           '1.2.0-alpha.0|run release:prepare',
+          '|run lint:prettier -- CHANGELOG.md notes/v1.2.0-alpha.0.md package.json version.txt',
         ]);
         expect(readLog(root, 'env.log')).toEqual([
           'gh auth status|unset|unset',
@@ -235,6 +264,7 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
             '|bootstrap',
             `${version}|run release:changelog -- --ignore e2e`,
             `${version}|run release:prepare`,
+            `|run lint:prettier -- CHANGELOG.md notes/v${version}.md package.json version.txt`,
           ]);
           expect(readLog(root, 'gh.log')[2]).toContain(
             `pr create --base trunk --head releases/next --title chore(release): publish v${version} --body-file `,
@@ -526,6 +556,24 @@ describe('cmd:release:pr', { timeout: 60_000 }, () => {
       }
     });
 
+    it('should fail without pushing and return to a clean previous branch when lint:prettier fails', () => {
+      const root = createReleaseRepo('trunk');
+
+      try {
+        const { status } = runReleasePr(root, { env: { LINT_EXIT: '2' } });
+
+        expect(status).not.toBe(0);
+        expect(hasReleaseBranch(root)).toBe(false);
+        expect(readLog(root, 'gh.log')).toEqual(['auth status']);
+        expect([
+          git(root, 'project', 'symbolic-ref', '--short', 'HEAD'),
+          git(root, 'project', 'status', '--porcelain'),
+        ]).toEqual(['feature', '']);
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    });
+
     it('should fail and return to the previous branch when gh cannot open the Release PR after the push', () => {
       const root = createReleaseRepo('trunk');
 
@@ -595,12 +643,20 @@ function createReleaseRepo(defaultBranch?: string): string {
     '  exit 0;;',
     'esac',
     'case "$2" in',
-    String.raw`  release:changelog) printf '{ "name": "app", "version": "%s" }\n' "$VERSION" > package.json;;`,
+    '  release:changelog)',
+    String.raw`    printf '{ "name": "app", "version": "%s" }\n' "$VERSION" > package.json`,
+    String.raw`    printf "%s\n" "* feat: initial" > CHANGELOG.md;;`,
     '  release:prepare)',
     '    [ -z "$PREPARE_SIGNAL" ] || kill -"$PREPARE_SIGNAL" "$PPID"',
     '    [ -z "$PREPARE_EXIT" ] || exit "$PREPARE_EXIT"',
+    '    [ -z "$PREPARE_REMOVE" ] || rm "$PREPARE_REMOVE"',
     String.raw`    printf "%s\n" "$VERSION" > version.txt`,
     String.raw`    mkdir -p notes && printf "%s\n" "$VERSION" > "notes/v$VERSION.md";;`,
+    // format as prettier does: a list item takes a hyphen
+    '  lint:prettier)',
+    '    [ -z "$LINT_EXIT" ] || exit "$LINT_EXIT"',
+    '    shift 3',
+    String.raw`    for file; do sed "s/^\* /- /" "$file" > "$file.formatted" && mv "$file.formatted" "$file"; done;;`,
     'esac',
   ]);
   writeExecutable(join(root, 'bin/gh'), [
