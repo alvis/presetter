@@ -79,6 +79,8 @@ release:pr: >-
   VERSION="$V" presetter run release:changelog -- "$@";
   VERSION="$V" presetter run release:prepare;
   git add -A;
+  git diff --cached --name-only -z --diff-filter=d | xargs -0 presetter run lint:prettier -- >/dev/null;
+  git add -A;
   git commit -q -m "chore(release): publish v$V";
   git push -q -f origin releases/next;
   N="$(gh pr list --head releases/next --state open --json number,isCrossRepository --jq "map(select(.isCrossRepository|not))[0].number // empty")";

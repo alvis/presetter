@@ -388,7 +388,7 @@ Sub-packages are discovered from the `package.json` files git tracks or would tr
 
 ### Release PR
 
-`release:pr`, inherited from [`@presetter/preset-essentials`](../essentials#release-pr), regenerates the root configuration on a fresh `releases/next` branch, runs this `release:changelog` there, then the optional `release:prepare` hook, commits `chore(release): publish v<version>` with every package on the one version, force-pushes the branch and opens or retitles the Release PR with `gh`, its description carrying the release note of the version.
+`release:pr`, inherited from [`@presetter/preset-essentials`](../essentials#release-pr), regenerates the root configuration on a fresh `releases/next` branch, runs this `release:changelog` there, then the optional `release:prepare` hook, formats the staged files with `lint:prettier`, commits `chore(release): publish v<version>` with every package on the one version, force-pushes the branch and opens or retitles the Release PR with `gh`, its description carrying the release note of the version.
 
 An optional phase comes first; every other argument goes to `release:changelog`, and `IGNORE_PATHS` reaches it from the environment:
 
