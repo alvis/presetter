@@ -44,10 +44,12 @@ npx presetter use @presetter/preset-next @presetter/preset-storybook
 
 `use` installs Storybook, the a11y and Vitest addons, the Vitest Playwright browser provider, Playwright, the Storybook ESLint plugin, and Vitest as development dependencies. It also adds `storybook`, `build:storybook`, and `test:sto` delegates. Existing declarations and scripts are preserved.
 
-Install the Storybook framework package for your application separately; for the Next.js example below:
+The preset requires **Storybook 11**: `storybook`, `@storybook/addon-a11y`, `@storybook/addon-vitest` and `eslint-plugin-storybook` at `^11.0.0`, with Vitest 5. Coming from Storybook 10, see [Step 9 of the v9 to v10 migration guide](../../tutorials/migration-guides/v9-to-v10.md#step-9-upgrade-to-storybook-11).
+
+Install the Storybook framework package for your application separately, on the same major version; for the Next.js example below:
 
 ```bash
-npm install --save-dev @storybook/nextjs-vite
+npm install --save-dev @storybook/nextjs-vite@^11.0.0
 ```
 
 For manual adoption, install the packages declared in the preset's `setup.devDependencies` and add its script delegates before bootstrapping.
@@ -158,7 +160,12 @@ import { storybookTest } from '@storybook/addon-vitest/vitest-plugin';
 import { playwright } from '@vitest/browser-playwright';
 
 export default {
-  plugins: [storybookTest({ configDir: '.storybook' })],
+  plugins: [
+    storybookTest({
+      configDir: '.storybook',
+      storybookScript: 'npx storybook dev --ci',
+    }),
+  ],
   test: {
     globals: true,
     browser: {

@@ -356,7 +356,7 @@ export default preset({
         ...current.rules,
         // Temporarily downgrade problematic rules
         '@typescript-eslint/no-explicit-any': 'warn',
-        'react-hooks/exhaustive-deps': 'warn',
+        '@eslint-react/exhaustive-deps': 'warn',
       },
     }),
   },

@@ -10,7 +10,7 @@ title: Installation
 Before installing Presetter, ensure you have:
 
 - **Node.js** 22.13+ (22.x), 24.x, or 26+
-- CI tracks LTS and latest Node.js. Node.js 20 is no longer supported.
+- Presetter's own CI runs on the current Node.js LTS. Node.js 20 is no longer supported.
 - **npm**, **pnpm**, or **Bun** (npm 7+ when using npm, for preset peer dependencies)
 - **Git** (for version control integration)
 
@@ -192,31 +192,29 @@ Verify the CLI and API versions using the commands above. For manual setup, inst
 
 ## Current Baseline
 
-This checkout's published packages are on the scoped `@presetter/*` preset namespace and the TypeScript 7 CLI / TypeScript 6 API baseline:
+Presetter v10 packages are on the scoped `@presetter/*` preset namespace, with this toolchain:
 
-### 📦 Scoped package namespace
-- Every preset now ships under the **`@presetter/*`** scope (for example, `@presetter/preset-esm`). The main `presetter` CLI package keeps its unscoped name.
+### 🧭 Runtime
+- **Node.js** `^22.13.0 || ^24.0.0 || >=26.0.0`. Node.js 20 is no longer supported.
 
-### 🧰 TypeScript 7 CLI + TypeScript 6 API + ES2024
+### 🧰 TypeScript
 - Essentials installs the **TypeScript 7 CLI** and **TypeScript 6 API** aliases through `use`.
-- The default compile target is **ES2024**.
-- **`noUncheckedIndexedAccess`** is enabled in the essentials preset for safer indexed access. The `tsconfig` templates were simplified to rely on TypeScript 6 defaults.
-- Repository typechecking now uses `tsgo` via `@typescript/native-preview`; consumer setup uses the stable TypeScript aliases shown above.
+- Builds compile with **tsrs**, a Rust port of the TypeScript 7 compiler, followed by one `tsc-alias` pass.
+- The default compile target is **ES2024**, and **`noUncheckedIndexedAccess`** is enabled in the essentials preset.
 
-### 🆕 New presets
-- **`@presetter/preset-node`** — standalone Node type override.
-- **`@presetter/preset-bun`** — standalone Bun build and type preset.
-- **`@presetter/preset-storybook`** — standalone Storybook configuration.
+### 🚨 Lint and test
+- **ESLint 10** with `eslint-plugin-import-x`, and Unicorn's recommended checks in the strict preset.
+- **`@eslint-react/eslint-plugin`** for React linting.
+- **Vitest 5** with inline `UNIT`, `INT` and `E2E` projects that detect their own setup files.
+- **Storybook 11** in the Storybook preset.
 
-### ✨ New features
+### ✨ CLI and releases
+- **`presetter use`** adopts presets in a project with only a `package.json`.
 - **`presetter bootstrap`** targets project-folder globs given as arguments or with **`--project`**, and **`--package`** targets package-name globs.
-- **lint-staged pre-commit** and **pre-push** hooks out of the box.
-- **git-cliff** powered changelog generation.
-- **Monorepo sub-level Vitest** configuration support.
-- **Package info** is shown during bootstrap.
-- Release publishing now uses provenance, and CI follows active Node LTS lines plus latest.
+- **`presetter run`** fires `pre<task>` and `post<task>` hooks around every task, and rejects unknown flags; task arguments go after `--`.
+- **`release:pr`** opens a Release PR, with a `release:prepare` hook for repository-specific steps, and the [shared CI workflows](../advanced/continuous-integration.md) check and publish your packages.
 
-Read the [v8.3 update](/blog/presetter-v8-3-update) for the latest release notes.
+Read the [v10 release post](/blog/presetter-v10-release) for the full release notes, and the [v9 to v10 Migration Guide](/docs/tutorials/migration-guides/v9-to-v10) to upgrade.
 
 ## Next Steps
 
@@ -226,4 +224,4 @@ Once installation is complete:
 2. **Learn configuration**: See [Configuration Guide](./configuration)
 3. **Start coding**: Your development environment is ready!
 4. **Explore presets**: Browse the [Preset Ecosystem](/docs/presets)
-5. **Migrating from v7?**: Check out the [v7 to v8 Migration Guide](/docs/tutorials/migration-guides/v7-to-v8)
+5. **Upgrading from v9?**: Check out the [v9 to v10 Migration Guide](/docs/tutorials/migration-guides/v9-to-v10)

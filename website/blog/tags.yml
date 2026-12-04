@@ -37,3 +37,8 @@ ai:
   label: AI
   permalink: /ai
   description: AI coding agents and agentic development workflows
+
+v10:
+  label: Version 10
+  permalink: /v10
+  description: Presetter version 10 features and improvements

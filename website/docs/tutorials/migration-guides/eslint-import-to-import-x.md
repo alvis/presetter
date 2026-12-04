@@ -1,5 +1,5 @@
 ---
-sidebar_position: 4
+sidebar_position: 6
 title: eslint-plugin-import to import-x
 description: Migrate import rules, settings, plugins, and ESLint directives to import-x
 ---

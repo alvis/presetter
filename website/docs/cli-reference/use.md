@@ -11,7 +11,7 @@ Adopt one or more preset packages in the project containing the nearest `package
 npx presetter use @presetter/preset-esm @presetter/preset-strict
 ```
 
-Preset arguments accept names, versions, ranges, or tags, such as `@presetter/preset-esm@^9`.
+Preset arguments accept names, versions, ranges, or tags, such as `@presetter/preset-esm@^10`.
 
 ## What It Does
 
