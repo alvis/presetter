@@ -367,7 +367,32 @@ jobs:
       registry-tokens: https://registry.npmjs.org=${{ secrets.NPM_TOKEN }}
 ```
 
-The publish job runs only for a merged Release PR, opened by `npm run release:pr`. [ACTIONS.md](ACTIONS.md) covers every input, the permissions each call needs, and setups for monorepos, private registries, GitHub releases and previews.
+The publish job runs only for a merged Release PR. [ACTIONS.md](ACTIONS.md) covers every input, the permissions each call needs, and setups for monorepos, private registries, GitHub releases and previews.
+
+### 🚢 Releasing with a Release PR
+
+A release goes through a pull request, so the version bump and the changelog are reviewed before anything is published:
+
+```mermaid
+flowchart LR
+  A["npx presetter run release:pr"] --> B["Release PR<br/>chore(release): publish v2.1.0"]
+  B --> C["quality checks"]
+  C --> D["squash-merge"]
+  D --> E["publish job:<br/>tag, publish, GitHub release"]
+```
+
+1. **Open the Release PR.** From a clean working tree at the repository root, run `release:pr`, which comes with [`@presetter/preset-essentials`](presets/essentials/README.md#release-pr) and [`@presetter/preset-monorepo`](presets/monorepo/README.md#release-pr). It resets `releases/next` to the default branch, computes the next version from your Conventional Commits with git-cliff, writes `CHANGELOG.md`, commits `chore(release): publish v<version>`, and opens the Release PR with the [GitHub CLI](https://cli.github.com).
+
+   ```bash
+   npx presetter run release:pr                 # next version, e.g. v2.1.0
+   npx presetter run release:pr -- beta.0       # prerelease, e.g. v2.1.0-beta.0
+   npx presetter run release:pr -- 3.0.0        # exactly v3.0.0
+   ```
+
+2. **Review it.** The quality gate checks it like any other pull request. If the default branch moves on, run `release:pr` again to refresh the same PR.
+3. **Squash-merge it, keeping its title.** The publish job tags `v<version>`, publishes every public package and writes the GitHub release.
+
+Add `"release:pr": "run release:pr --"` to your `package.json` scripts to run it as `npm run release:pr`, and a `release:prepare` script to stamp the version anywhere else before the commit. The [Releasing with a Release PR](https://presetter.dev/docs/tutorials/releasing) tutorial walks through the setup, prereleases, monorepos and troubleshooting.
 
 ---
 
