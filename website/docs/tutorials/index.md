@@ -82,6 +82,19 @@ Use a custom preset to share coding-agent instructions, plugins, skills, MCP con
 - Mixing inline config with template-file paths for modular agent setup
 - Keeping a shared baseline with repo-specific overrides
 
+### 🚢 [Releasing with a Release PR](./releasing.md)
+
+**Time:** 15-30 minutes | **Level:** Intermediate
+
+Publish your packages through a reviewed pull request. One command prepares the version and changelog, and merging the Release PR publishes them.
+
+**What you'll learn:**
+
+- Setting up the shared quality and publish workflows
+- Opening a Release PR with `release:pr`, for the next version, a prerelease or an exact version
+- Publishing by squash-merging the Release PR
+- Stamping the version elsewhere with `release:prepare`
+
 ## Migration Guides
 
 ### 🎯 [From Create React App](./migration-guides/from-cra.md)
@@ -129,7 +142,8 @@ The command helper tool shows you the exact Presetter commands for different sce
 
 1. [Existing Project Migration](./existing-project.md) - Apply to real projects
 2. [Migration Guides](./migration-guides/) - Framework-specific scenarios
-3. Advanced configuration customization
+3. [Releasing with a Release PR](./releasing.md) - Ship versions through a reviewed pull request
+4. Advanced configuration customization
 
 ### 🎨 **Advanced Path** (4-6 hours)
 

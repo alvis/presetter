@@ -595,4 +595,5 @@ In tag mode, a release dry run publishes with `pnpm publish --dry-run` and print
 - [Essentials preset](../presets/foundation/essentials.md): the scripts the gate calls by default
 - [Monorepo Setup](../tutorials/monorepo-setup.md): workspace layout and root scripts
 - [Pre-release Builds](../introduction/pre-releases.md): pre-release and preview tags, and installing preview tarballs
+- [Releasing with a Release PR](../tutorials/releasing.md): a walkthrough from the workflows to the first published version
 - [Release PR](https://github.com/alvis/presetter/blob/main/presets/essentials/README.md#release-pr): what `release:pr` does, step by step
