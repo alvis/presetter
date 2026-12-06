@@ -737,33 +737,33 @@ expect "republish: a private registry republishes" "$status" "0"
 expect "tokenless: republish unpublishes and publishes without the GitHub token" \
   "$(sort -u "$calls.token" | tr '\n' ' ')" "publish unset unset unpublish unset unset "
 called "republish: unpublishes each version first, naming its scope's registry too" \
-  "packages/a: pnpm unpublish @s/a@10.1.0 --force --registry https://npm.private.test --@s:registry=https://npm.private.test"
+  "packages/a: pnpm unpublish @s/a@10.1.0 --force --registry https://npm.private.test --config.@s:registry=https://npm.private.test"
 called "republish: then publishes it again, naming its scope's registry too" \
-  "packages/a: pnpm publish --registry https://npm.private.test --@s:registry=https://npm.private.test --no-git-checks"
-called "republish: every public package" "packages/b: pnpm publish --registry https://npm.private.test --@s:registry=https://npm.private.test --no-git-checks"
+  "packages/a: pnpm publish --registry https://npm.private.test --config.@s:registry=https://npm.private.test --no-git-checks"
+called "republish: every public package" "packages/b: pnpm publish --registry https://npm.private.test --config.@s:registry=https://npm.private.test --no-git-checks"
 uncalled "republish: private packages stay" "packages/c"
 uncalled "republish: never with provenance" "--provenance"
 
 publish MODE=republish PUBLISH_REGISTRY=https://npm.private.test PHASE=next UNPUBLISH_STATUS=1 UNPUBLISH_OUTPUT='npm error code E404'
 expect "republish: a version not published yet is tolerated" "$status" "0"
-called "republish: the phase is the dist-tag" "packages/a: pnpm publish --registry https://npm.private.test --@s:registry=https://npm.private.test --no-git-checks --tag next"
+called "republish: the phase is the dist-tag" "packages/a: pnpm publish --registry https://npm.private.test --config.@s:registry=https://npm.private.test --no-git-checks --tag next"
 
 publish MODE=republish PUBLISH_REGISTRY=https://npm.private.test UNPUBLISH_STATUS=1 UNPUBLISH_OUTPUT='npm error code E403 forbidden'
 expect "republish: any other unpublish error fails the step" "$status" "1"
 uncalled "republish: a package that could not unpublish is not published" "pnpm publish"
-called "republish: the other packages still run" "packages/b: pnpm unpublish @s/b@10.1.0 --force --registry https://npm.private.test --@s:registry=https://npm.private.test"
+called "republish: the other packages still run" "packages/b: pnpm unpublish @s/b@10.1.0 --force --registry https://npm.private.test --config.@s:registry=https://npm.private.test"
 
 publish MODE=republish PUBLISH_REGISTRY=https://npm.private.test DRY_RUN=true
 expect "republish: a dry run succeeds" "$status" "0"
 uncalled "republish: a dry run unpublishes nothing" "unpublish"
-called "republish: a dry run publishes with --dry-run" "packages/a: pnpm publish --registry https://npm.private.test --@s:registry=https://npm.private.test --no-git-checks --dry-run"
+called "republish: a dry run publishes with --dry-run" "packages/a: pnpm publish --registry https://npm.private.test --config.@s:registry=https://npm.private.test --no-git-checks --dry-run"
 
 # P1: a scope line at npmjs beats --registry in pnpm and npm-registry-fetch, so any source naming npmjs refuses the run
 jq '[.[] | select(.name == "@s/b")]' "$sandbox/ls.json" > "$sandbox/ls-b.json"
 publish MODE=republish PNPM_LS="$sandbox/ls-b.json"
 expect "republish: a package whose publishConfig names a private registry republishes" "$status" "0"
 called "republish: it goes to its publishConfig registry" \
-  "packages/b: pnpm unpublish @s/b@10.1.0 --force --registry https://npm.private.test --@s:registry=https://npm.private.test"
+  "packages/b: pnpm unpublish @s/b@10.1.0 --force --registry https://npm.private.test --config.@s:registry=https://npm.private.test"
 # setup-node's `scope:` writes this line to the user npmrc, which registry-auth.sh seeds the step's npmrc from
 printf '@s:registry=https://registry.npmjs.org/\n' > "$sandbox/home/.npmrc"
 publish MODE=republish PNPM_LS="$sandbox/ls-b.json"
@@ -780,10 +780,17 @@ prepare="printf 'registry=https://registry.npmjs.org/\\n' > .npmrc" publish MODE
 expect "republish: forced private plus registry= at npmjs refuses the run" "$status" "1"
 prepare="printf '@s:registry=https://npm.private.test/\\n' > .npmrc" publish MODE=republish PUBLISH_REGISTRY=https://npm.private.test
 expect "republish: a scoped package with no npmjs anywhere republishes" "$status" "0"
-called "republish: its unpublish carries --@scope:registry=" \
-  "packages/a: pnpm unpublish @s/a@10.1.0 --force --registry https://npm.private.test --@s:registry=https://npm.private.test"
-called "republish: its publish carries --@scope:registry=" \
-  "packages/a: pnpm publish --registry https://npm.private.test --@s:registry=https://npm.private.test --no-git-checks"
+called "republish: its unpublish carries --config.@scope:registry=" \
+  "packages/a: pnpm unpublish @s/a@10.1.0 --force --registry https://npm.private.test --config.@s:registry=https://npm.private.test"
+called "republish: its publish carries --config.@scope:registry=" \
+  "packages/a: pnpm publish --registry https://npm.private.test --config.@s:registry=https://npm.private.test --no-git-checks"
+# the stub above accepts any flag, so the real pnpm checks the form itself: it must parse it (pnpm 12 rejects the bare
+# --@scope:registry=) and take it over a stray npmrc scope line
+mkdir -p "$sandbox/scope-flag"
+printf '@s:registry=https://npm.stray.test/\n' > "$sandbox/scope-flag/.npmrc"
+expect "republish: the real pnpm takes --config.@scope:registry= over an npmrc scope line" \
+  "$(cd "$sandbox/scope-flag" && "$real_pnpm" config get @s:registry --config.@s:registry=https://npm.private.test/)" \
+  "https://npm.private.test/"
 
 # preview, with @s/b's own registry from here on
 date="$(TZ=UTC git -C "$fixture" show -s --format=%cd --date=format-local:%Y-%m-%d HEAD)"
