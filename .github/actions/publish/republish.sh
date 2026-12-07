@@ -7,9 +7,9 @@
 # forced input, publishConfig.registry, the package's scope line, registry=, or the resolved registry; see
 # registry.sh --sources), over https or http alike: npmjs never lets a version be reused after an unpublish, so the
 # package would be lost, and a scope line wins over --registry in both pnpm and npm-registry-fetch, so a stray one would
-# send the unpublish there. A scoped package's calls also pass `--@<scope>:registry=<registry>`, which pnpm 11 takes
-# over any npmrc scope line. Packages run one after another and a failure does not stop the rest; the step fails at
-# the end
+# send the unpublish there. A scoped package's calls also pass `--config.@<scope>:registry=<registry>`, which pnpm 11
+# takes over any npmrc scope line; pnpm 12 rejects the bare `--@<scope>:registry=` form as an unknown argument but
+# accepts this one. Packages run one after another and a failure does not stop the rest; the step fails at the end
 #
 # NOTE: auth comes from the shared registry-auth.sh the Publish step sources: on a registry without npm's OIDC
 # exchange, pnpm 11's trusted-publishing attempt fails as an AuthTokenError and the registry-tokens token is kept. In
@@ -69,7 +69,7 @@ while read -r registry _ _ dir; do
   version=$(jq -r .version "$dir/package.json")
   # a scope line in any npmrc beats --registry, so a scoped package names its scope's registry too
   target=(--registry "$registry")
-  case "$name" in @*/*) target+=("--${name%%/*}:registry=$registry") ;; esac
+  case "$name" in @*/*) target+=("--config.${name%%/*}:registry=$registry") ;; esac
   echo "republishing $name@$version to $registry"
   if [ -n "$dry" ]; then
     echo "dry-run: would unpublish $name@$version from $registry"
