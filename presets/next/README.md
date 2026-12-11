@@ -211,17 +211,30 @@ export default [
 ];
 ```
 
+### Test Coverage
+
+App Router route entry files compose route UI and are verified by e2e tests or stories rather than unit tests, so `vitest.config.ts` excludes them from coverage. You don't need a `/* v8 ignore file */` comment in each one. The exclusion is appended to the inherited list, so barrel and type-file exclusions still apply:
+
+```typescript
+// appended to test.coverage.exclude (`src` follows the `source` variable)
+'src/app/**/{page,layout,template,loading,error,not-found,global-error,global-not-found,forbidden,unauthorized,default}.{ts,tsx,js,jsx}',
+'app/**/{page,layout,template,loading,error,not-found,global-error,global-not-found,forbidden,unauthorized,default}.{ts,tsx,js,jsx}',
+```
+
+Route handlers (`route.ts`), `middleware.ts`, `proxy.ts`, and any other module under `app/` stay in coverage. The default coverage `include` only covers `.ts`/`.tsx` under the source directory, so the root `app/` and `.js`/`.jsx` patterns take effect only when you widen `include`.
+
 ### Generated Files
 
-| File                  | Purpose                               |
-| --------------------- | ------------------------------------- |
-| `eslint.config.ts`    | ESLint with Next.js + Storybook rules |
-| `tsconfig.json`       | TypeScript optimized for Next.js      |
-| `tsconfig.build.json` | Build configuration                   |
-| `postcss.config.json` | PostCSS with TailwindCSS              |
-| `next-env.d.ts`       | Next.js type definitions              |
-| `.gitignore`          | Git ignore patterns                   |
-| `.npmignore`          | NPM ignore patterns                   |
+| File                  | Purpose                                        |
+| --------------------- | ---------------------------------------------- |
+| `eslint.config.ts`    | ESLint with Next.js + Storybook rules          |
+| `tsconfig.json`       | TypeScript optimized for Next.js               |
+| `tsconfig.build.json` | Build configuration                            |
+| `vitest.config.ts`    | Vitest with App Router route entries uncovered |
+| `postcss.config.json` | PostCSS with TailwindCSS                       |
+| `next-env.d.ts`       | Next.js type definitions                       |
+| `.gitignore`          | Git ignore patterns                            |
+| `.npmignore`          | NPM ignore patterns                            |
 
 ---
 
@@ -241,6 +254,7 @@ You get everything from:
 
 - ✅ **Next.js ESLint Plugin**: Adds @next/eslint-plugin-next rules
 - ✅ **TypeScript Configuration**: Minor tweaks for Next.js compatibility
+- ✅ **Test Coverage**: App Router route entries (`page`, `layout`, …) excluded from coverage
 - ✅ **Combined Dependencies**: Single preset instead of three
 
 ### Included Dependencies

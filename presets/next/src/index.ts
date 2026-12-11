@@ -15,6 +15,7 @@ import manifest from '../package.json' with { type: 'json' };
 
 import * as eslintOverride from './eslint/override';
 import * as eslintTemplate from './eslint/template';
+import vitestTemplate from './vitest/template';
 
 import type { Variables } from '@presetter/preset-react';
 
@@ -54,6 +55,7 @@ export default preset(manifest.name, {
     'next-env.d.ts': resolve(TEMPLATES, 'next-env.d.ts'),
     'tsconfig.json': resolve(TEMPLATES, 'tsconfig.yaml'),
     'tsconfig.build.json': resolve(TEMPLATES, 'tsconfig.build.yaml'),
+    'vitest.config.ts': vitestTemplate,
     [`${variables.types}/image.d.ts` as 'image.d.ts']: null,
     [`${variables.types}/style.d.ts` as 'style.d.ts']: null,
   }),

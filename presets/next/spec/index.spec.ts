@@ -6,6 +6,7 @@ import { listAssetNames, resolvePreset } from 'presetter';
 import { describe, expect, it, vi } from 'vitest';
 
 import preset, { DEFAULT_VARIABLES as variables } from '#index';
+import vitest from '#vitest/template';
 
 import type { ProjectContext } from 'presetter';
 
@@ -41,5 +42,15 @@ describe('fn:preset', () => {
     for (const path of templates) {
       expect(vi.mocked(resolve)).toBeCalledWith(TEMPLATES, path);
     }
+  });
+
+  it('should generate vitest.config.ts with the app router coverage template', async () => {
+    const node = await resolvePreset(preset, context);
+    const assets =
+      typeof node.definition.assets === 'function'
+        ? node.definition.assets({ ...context, variables })
+        : node.definition.assets;
+
+    expect(assets?.['vitest.config.ts']).toBe(vitest);
   });
 });
