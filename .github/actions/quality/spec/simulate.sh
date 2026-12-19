@@ -2,7 +2,8 @@
 # simulates the quality action's scripts locally, with no runner and no network:
 # the conflict gate against a fake GitHub API, the change scope against a throwaway repository with a pull request stack,
 # the arguments run-test.sh hands pnpm, the registry auth and install step against fake OIDC and registry endpoints,
-# the pnpm version the Lockfile Detection step picks, and the caches a pull_request_target run never saves
+# the pnpm version the Lockfile Detection step picks, the caches a pull_request_target run never saves,
+# and what the Lint Drift Check step logs
 #
 # usage: bash .github/actions/quality/spec/simulate.sh
 # output: one line per case, then a summary; exits 1 when any case fails
@@ -624,6 +625,67 @@ expect "cache: the tool cache is never saved on pull_request_target" "$(conditio
 # shellcheck disable=SC2016
 expect "cache: nor is the pnpm store" \
   "$(grep -cxF "        save-cache: \${{ github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
+
+# --- lint drift check ---------------------------------------------------------------------------------------------
+
+# the Lint Drift Check step's own run block
+drift_step=$(awk '
+  /^    - name: Lint Drift Check$/ { found = 1; next }
+  found && /^      run: \|$/ { body = 1; next }
+  body && /^$/ { print; next }
+  body && /^        / { print substr($0, 9); next }
+  body { exit }
+' "$action/action.yaml")
+drift_repo="$sandbox/drift"
+git init -q "$drift_repo"
+(
+  cd "$drift_repo"
+  git config user.email simulate@example.com
+  git config user.name simulate
+  git config commit.gpgsign false
+  # a line that would read as a workflow command once the runner trims its leading space
+  printf 'const a = 1\n::error::injected\n' > small.ts
+  for line in $(seq 600); do echo "const v$line = $line"; done > large.ts
+  git add small.ts large.ts
+  git commit -q -m init
+)
+log="$sandbox/drift-log"
+
+# drift: runs the step as the runner would in the drift repository, into $log
+drift() {
+  status=0
+  (cd "$drift_repo" && SCRIPT=lint bash --noprofile --norc -eo pipefail -c "$drift_step") > "$log" 2>&1 || status=$?
+}
+
+drift
+expect "drift: a clean tree passes silently" "$status [$(cat "$log")]" "0 []"
+
+printf 'const a = 2\n::error::injected\n' > "$drift_repo/small.ts"
+echo untracked > "$drift_repo/output.js"
+drift
+expect "drift: a rewrite fails the step with exit 1" "$status" "1"
+logged "drift: the error names the lint script" "::error::lint rewrote tracked files; run 'pnpm run lint' locally"
+logged "drift: the summary lists the rewritten file" " small.ts | 2 +-"
+logged "drift: the log carries the full patch" "+const a = 2"
+summary=$(grep -n ' small.ts | ' "$log" | cut -d : -f 1 || true)
+change=$(grep -n '^+const a = 2$' "$log" | cut -d : -f 1 || true)
+expect "drift: the patch follows the summary" \
+  "$([ "${summary:-0}" -gt 0 ] && [ "${change:-0}" -gt "${summary:-0}" ] && echo after)" "after"
+unlogged "drift: untracked output is not part of the patch" "output.js"
+unlogged "drift: a short patch is not truncated" "patch truncated"
+token=$(sed -n 's/^::stop-commands:://p' "$log")
+expect "drift: workflow commands stay paused across the summary and patch, then resume" \
+  "$(grep -c -e '^::stop-commands::' -e "^::$token::\$" "$log") $(tail -n 1 "$log")" "2 ::$token::"
+expect "drift: each run pauses with its own token" \
+  "$(drift && sed -n 's/^::stop-commands:://p' "$log" | grep -cxF -- "$token" || true)" "0"
+
+git -C "$drift_repo" checkout -q -- small.ts
+for line in $(seq 600); do echo "const v$line = $((line + 1))"; done > "$drift_repo/large.ts"
+drift
+expect "drift: a mass rewrite still fails with exit 1" "$status" "1"
+logged "drift: its patch is truncated with a note" \
+  "... patch truncated to its first 500 of 1205 lines; the summary above lists every rewritten file"
+expect "drift: the log stays bounded" "$([ "$(wc -l < "$log")" -lt 520 ] && echo bounded)" "bounded"
 echo
 echo "$passed passed, $failed failed"
 [ "$failed" -eq 0 ]

@@ -39,7 +39,7 @@ The workflows find their own commit through the `job.workflow_repository` and `j
 
 ## ✅ Quality Gate
 
-The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node.js setup, registry authentication and `pnpm install`, change-scope detection, a tool cache restore, type check, unit, integration and end-to-end tests, lint with a check that it rewrote nothing, and a tool cache save. On a pull request, tests and lint cover only what changed; every other event runs in full. The workflow checks out before the gate, as its action runs from the checkout, so a pull request that conflicts with its base fails at the checkout, which finds no merge commit, rather than at the gate.
+The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node.js setup, registry authentication and `pnpm install`, change-scope detection, a tool cache restore, type check, unit, integration and end-to-end tests, lint with a check that it rewrote nothing, and a tool cache save. When lint rewrites a tracked file, the drift check fails and logs the changed-file summary and up to 500 lines of the patch, so the fix can be applied by hand. On a pull request, tests and lint cover only what changed; every other event runs in full. The workflow checks out before the gate, as its action runs from the checkout, so a pull request that conflicts with its base fails at the checkout, which finds no merge commit, rather than at the gate.
 
 ### Quality Inputs
 

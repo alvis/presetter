@@ -255,7 +255,7 @@ Your scripts must handle that call:
 - **Pass when nothing is affected.** A pull request that reaches no spec, such as a docs-only change, leaves vitest's `--changed` with no test to run, which fails unless vitest runs with `--passWithNoTests`, as Presetter's `test` script does.
 - **Lint any file type.** Lint receives every changed file, including YAML, JSON and Markdown. Run Prettier with `--ignore-unknown` and ESLint with `--no-warn-ignored`, as Presetter's essentials preset does.
 - **Ignore what you don't format.** On a changed-only pull request, lint also receives changed files that a full lint never touches, such as Markdown, YAML, JSON and generated files like `CHANGELOG.md`. List generated and deliberately unformatted files in `.prettierignore`, or a pull request that touches them fails the drift check while the same tree passes on push.
-- **Leave lint clean.** With `fail-on-lint-changes` on (the default), the run fails when lint rewrites a tracked file. Run `pnpm run lint` locally and commit the result.
+- **Leave lint clean.** With `fail-on-lint-changes` on (the default), the run fails when lint rewrites a tracked file. Its log lists the rewritten files and prints the patch, truncated after 500 lines, so you can apply the fix by hand. Otherwise, run `pnpm run lint` locally and commit the result.
 
 ## Private Registries
 
