@@ -309,7 +309,7 @@ runs:
           token="lint-drift-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
           echo "::stop-commands::$token"
           git --no-pager diff --stat
-          # the full patch, so the rewrite can be applied by hand, capped so a mass rewrite cannot flood the log
+          # the full patch, so the rewrite can be applied by hand, capped in lines so a rewrite of many lines cannot flood the log
           limit=500
           patch=$(mktemp)
           git --no-pager diff --no-color --no-ext-diff > "$patch"

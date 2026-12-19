@@ -674,8 +674,13 @@ expect "drift: the patch follows the summary" \
 unlogged "drift: untracked output is not part of the patch" "output.js"
 unlogged "drift: a short patch is not truncated" "patch truncated"
 token=$(sed -n 's/^::stop-commands:://p' "$log")
-expect "drift: workflow commands stay paused across the summary and patch, then resume" \
-  "$(grep -c -e '^::stop-commands::' -e "^::$token::\$" "$log") $(tail -n 1 "$log")" "2 ::$token::"
+# where the error, the pause, the summary, the patch's command-like line and the resume first appear, in that order
+positions=$(for pattern in '^::error::lint rewrote' '^::stop-commands::' '^ small.ts | ' '^ ::error::injected$' "^::$token::\$"; do
+  grep -n -m 1 -e "$pattern" "$log" | cut -d : -f 1
+done || true)
+expect "drift: workflow commands pause after the error, before the summary and patch, and resume on the last line" \
+  "$(wc -l <<< "$positions" | tr -d ' ') $(sort -n -c <<< "$positions" 2> /dev/null && echo ordered) $(tail -n 1 "$log")" \
+  "5 ordered ::$token::"
 expect "drift: each run pauses with its own token" \
   "$(drift && sed -n 's/^::stop-commands:://p' "$log" | grep -cxF -- "$token" || true)" "0"
 
