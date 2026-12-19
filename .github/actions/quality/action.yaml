@@ -301,10 +301,26 @@ runs:
       shell: bash
       env:
         SCRIPT: ${{ inputs.lint-test-script }}
+      # tracked files only: lint rewrites files in place and creates none, so untracked paths are build or test output
       run: |
         if ! git diff --quiet; then
           echo "::error::lint rewrote tracked files; run 'pnpm run $SCRIPT' locally and commit the result"
-          git diff --stat
+          # the diff comes from the pull request, so no line of it may run as a workflow command
+          token="lint-drift-$(od -An -N16 -tx1 /dev/urandom | tr -d ' \n')"
+          echo "::stop-commands::$token"
+          git --no-pager diff --stat
+          # the full patch, so the rewrite can be applied by hand, capped in lines so a rewrite of many lines cannot flood the log
+          limit=500
+          patch=$(mktemp)
+          git --no-pager diff --no-color --no-ext-diff > "$patch"
+          total=$(($(wc -l < "$patch")))
+          echo
+          head -n "$limit" "$patch"
+          if [ "$total" -gt "$limit" ]; then
+            echo "... patch truncated to its first $limit of $total lines; the summary above lists every rewritten file"
+          fi
+          rm -f "$patch"
+          echo "::$token::"
           exit 1
         fi
 
