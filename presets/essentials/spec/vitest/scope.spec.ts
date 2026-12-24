@@ -1,150 +1,139 @@
 import {
   existsSync,
-  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  realpathSync,
   renameSync,
   rmSync,
-  writeFileSync,
 } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { PROVIDE_KEY } from '#vitest/provide';
-import { scopeGlobalSetup, scopeSetup } from '#vitest/scope';
+import { linkScopedSetups, scopeGlobalSetup, scopeSetup } from '#vitest/scope';
 
-vi.mock(
-  'node:fs',
-  () =>
-    ({
-      existsSync: vi.fn(() => false),
-      mkdirSync: vi.fn(() => undefined),
-      renameSync: vi.fn(() => undefined),
-      rmSync: vi.fn(() => undefined),
-      writeFileSync: vi.fn(() => undefined),
-    }) satisfies Partial<typeof import('node:fs')>,
-);
+// the real file system, whose rename can be made to fail
+vi.mock('node:fs', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('node:fs')>();
 
-const CACHE = join(
-  process.cwd(),
-  'node_modules',
-  '.cache',
-  'presetter',
-  'vitest',
-);
+  return {
+    ...actual,
+    renameSync: vi.fn(actual.renameSync),
+  } satisfies typeof import('node:fs');
+});
 
-/** where the generated wrappers import the runner from */
+/** throwaway directory holding the working directory of each case */
+const ROOT = realpathSync(mkdtempSync(join(tmpdir(), 'presetter-wrapper-')));
+
+/** where the wrappers import the runner from */
 const RUNNER_URL = new URL('../../src/vitest/runner.ts', import.meta.url).href;
+
+/** the wrappers shipped with the package */
+const TEMPLATES = join(import.meta.dirname, '../../templates/vitest');
 
 const GLOBS = ['spec/docker/**'];
 const FILE = 'setup/docker.ts';
 
-/**
- * reads what reached a wrapper, which is whatever was written to the file renamed to it
- * @param wrapper absolute path of the wrapper
- * @returns the source of the wrapper, if one was put in place
- */
-function sourceOf(wrapper: string): unknown {
-  const [temporary] =
-    vi.mocked(renameSync).mock.calls.find(([, target]) => target === wrapper) ??
-    [];
+/** a glob and a path that would end a string and run a call, were they ever placed in code */
+const HOSTILE = `'"\`);\u{2028}process.exit(1);//\${process.exit(1)}`;
 
-  return vi
-    .mocked(writeFileSync)
-    .mock.calls.find(([path]) => path === temporary)?.[1];
+const HELPERS = [
+  { name: 'scopeGlobalSetup', helper: scopeGlobalSetup, kind: 'global-setup' },
+  { name: 'scopeSetup', helper: scopeSetup, kind: 'setup' },
+];
+
+beforeEach(() => {
+  // the wrappers go to the cache of the working directory
+  vi.spyOn(process, 'cwd').mockReturnValue(mkdtempSync(join(ROOT, 'cwd-')));
+});
+
+afterAll(() => {
+  rmSync(ROOT, { recursive: true, force: true });
+});
+
+/**
+ * locates the cache of the current case
+ * @returns absolute path of the directory that holds the wrappers
+ */
+function cacheOf(): string {
+  return join(process.cwd(), '.cache', 'presetter', 'vitest');
 }
 
-describe('fn:scopeGlobalSetup', () => {
-  it('should put a hash-named wrapper in the cache of the working directory and return its path', () => {
-    const wrapper = scopeGlobalSetup(GLOBS, FILE);
+/**
+ * reads the data beside a wrapper
+ * @param wrapper absolute path of the wrapper
+ * @returns the parsed data
+ */
+function scopeOf(wrapper: string): unknown {
+  return JSON.parse(readFileSync(join(dirname(wrapper), 'scope.json'), 'utf8'));
+}
 
-    expect(dirname(wrapper)).toEqual(CACHE);
-    expect(basename(wrapper)).toMatch(/^global-setup-[0-9a-f]{16}\.mjs$/);
-    expect(mkdirSync).toHaveBeenCalledWith(CACHE, { recursive: true });
-    expect(sourceOf(wrapper)).toEqual(expect.any(String));
+describe.each(HELPERS)('fn:$name', ({ helper, kind }) => {
+  it('should place the wrapper in its own hash-named directory of the cache', () => {
+    const wrapper = helper(GLOBS, FILE);
+
+    expect(basename(dirname(wrapper))).toMatch(
+      new RegExp(`^${kind}-[0-9a-f]{16}$`),
+    );
+    expect(dirname(dirname(wrapper))).toEqual(cacheOf());
+    expect(readdirSync(cacheOf())).toEqual([basename(dirname(wrapper))]);
   });
 
-  it('should write a temporary file next to the wrapper, then rename it into place', () => {
-    const wrapper = scopeGlobalSetup(GLOBS, FILE);
-    const [temporary] = vi.mocked(renameSync).mock.calls.at(0) ?? [];
+  it.each([
+    { title: 'a plain scope', globs: GLOBS, file: FILE },
+    { title: 'a hostile scope', globs: [HOSTILE], file: HOSTILE },
+  ])(
+    'should copy the shipped wrapper unchanged and keep $title as data beside it',
+    ({ globs, file }) => {
+      const wrapper = helper(globs, file);
 
-    expect(vi.mocked(renameSync).mock.calls).toEqual([[temporary, wrapper]]);
-    expect(vi.mocked(writeFileSync).mock.calls.map(([path]) => path)).toEqual([
-      temporary,
-    ]);
-    expect(dirname(String(temporary))).toEqual(dirname(wrapper));
-    expect(temporary).not.toEqual(wrapper);
-  });
+      expect(readFileSync(wrapper)).toEqual(
+        readFileSync(join(TEMPLATES, `${kind}.mjs`)),
+      );
+      expect(scopeOf(wrapper)).toEqual({
+        runner: RUNNER_URL,
+        key: PROVIDE_KEY,
+        target: { globs, file },
+      });
+    },
+  );
 
-  it('should create the cache, then write the temporary file, then rename it', () => {
-    scopeGlobalSetup(GLOBS, FILE);
+  it('should reuse the wrapper of an identical call', () => {
+    const wrapper = helper(GLOBS, FILE);
 
-    const order = [mkdirSync, writeFileSync, renameSync].flatMap(
-      (fn) => vi.mocked(fn).mock.invocationCallOrder,
-    );
-
-    expect(order).toEqual([...order].sort((a, b) => a - b));
-    expect(order).toHaveLength(3);
-  });
-
-  it('should generate a wrapper that hands the target and the provided key to the global setup runner', () => {
-    const wrapper = scopeGlobalSetup(GLOBS, FILE);
-
-    expect(sourceOf(wrapper)).toEqual(
-      expect.stringContaining(
-        `import { runGlobalSetup } from ${JSON.stringify(RUNNER_URL)};`,
-      ),
-    );
-    expect(sourceOf(wrapper)).toEqual(
-      expect.stringContaining(
-        `runGlobalSetup(project, ${JSON.stringify({ globs: GLOBS, file: FILE })}, ${JSON.stringify(PROVIDE_KEY)})`,
-      ),
-    );
-  });
-
-  it('should return one path for identical calls', () => {
-    expect(scopeGlobalSetup(GLOBS, FILE)).toEqual(
-      scopeGlobalSetup([...GLOBS], FILE),
-    );
+    expect(helper([...GLOBS], FILE)).toEqual(wrapper);
+    expect(renameSync).toHaveBeenCalledTimes(1);
   });
 
   it('should return a different path when the globs or the file differ', () => {
     const wrappers = [
-      scopeGlobalSetup(GLOBS, FILE),
-      scopeGlobalSetup(['spec/ecr/**'], FILE),
-      scopeGlobalSetup(GLOBS, 'setup/ecr.ts'),
+      helper(GLOBS, FILE),
+      helper(['spec/ecr/**'], FILE),
+      helper(GLOBS, 'setup/ecr.ts'),
     ];
 
     expect(new Set(wrappers).size).toEqual(wrappers.length);
   });
+});
 
-  it('should leave a wrapper that already exists alone, and still put in place one with other content', () => {
-    const wrapper = scopeGlobalSetup(GLOBS, FILE);
-    vi.mocked(existsSync).mockImplementation((path) => path === wrapper);
-
-    const again = scopeGlobalSetup(GLOBS, FILE);
-    const other = scopeGlobalSetup(['spec/ecr/**'], FILE);
-
-    expect(again).toEqual(wrapper);
-    expect(
-      vi.mocked(renameSync).mock.calls.map(([, target]) => target),
-    ).toEqual([wrapper, other]);
-    expect(writeFileSync).toHaveBeenCalledTimes(2);
-  });
-
-  it('should drop its temporary file when the rename fails because another process already put the wrapper in place', () => {
-    vi.mocked(renameSync).mockImplementationOnce((_, target) => {
-      vi.mocked(existsSync).mockImplementation((path) => path === target);
+describe('fn:scopeGlobalSetup', () => {
+  it('should use the wrapper that another process put in place first', () => {
+    const place = vi.mocked(renameSync).getMockImplementation()!;
+    vi.mocked(renameSync).mockImplementationOnce((from, to) => {
+      place(from, to);
       throw new Error('EPERM: operation not permitted');
     });
 
     const wrapper = scopeGlobalSetup(GLOBS, FILE);
-    const [temporary] = vi.mocked(renameSync).mock.calls.at(0) ?? [];
 
-    expect(vi.mocked(renameSync).mock.calls).toEqual([[temporary, wrapper]]);
-    expect(rmSync).toHaveBeenCalledWith(temporary, { force: true });
+    expect(existsSync(wrapper)).toEqual(true);
+    expect(readdirSync(cacheOf())).toEqual([basename(dirname(wrapper))]);
   });
 
-  it('should drop its temporary file and rethrow a failed rename when no wrapper was put in place', () => {
+  it('should rethrow a failed rename and leave nothing behind when no wrapper was put in place', () => {
     vi.mocked(renameSync).mockImplementationOnce(() => {
       throw new Error('ENOSPC: no space left on device');
     });
@@ -152,10 +141,7 @@ describe('fn:scopeGlobalSetup', () => {
     expect(() => scopeGlobalSetup(GLOBS, FILE)).toThrow(
       'ENOSPC: no space left on device',
     );
-
-    const [temporary] = vi.mocked(renameSync).mock.calls.at(0) ?? [];
-
-    expect(rmSync).toHaveBeenCalledWith(temporary, { force: true });
+    expect(readdirSync(cacheOf())).toEqual([]);
   });
 });
 
@@ -172,43 +158,44 @@ describe('fn:scopeSetup', () => {
 
     vi.doUnmock('#vitest/runner');
   });
+});
 
-  it('should put a hash-named wrapper in the cache of the working directory and return its path', () => {
-    const wrapper = scopeSetup(GLOBS, FILE);
+describe('fn:linkScopedSetups', () => {
+  const directory = join(ROOT, 'app');
+  const absolute = join(ROOT, 'elsewhere/setup.ts');
 
-    expect(dirname(wrapper)).toEqual(CACHE);
-    expect(basename(wrapper)).toMatch(/^setup-[0-9a-f]{16}\.mjs$/);
-    expect(mkdirSync).toHaveBeenCalledWith(CACHE, { recursive: true });
-    expect(sourceOf(wrapper)).toEqual(expect.any(String));
-  });
+  /**
+   * resolves an import as Vite would
+   * @param source specifier of the import
+   * @param importer module holding the import
+   * @returns what the plugin resolves the import to
+   */
+  const resolveImport = (source: string, importer?: string): unknown => {
+    const { resolveId } = linkScopedSetups(directory);
 
-  it('should generate a wrapper that awaits the setup file runner with the target and the provided key', () => {
-    const wrapper = scopeSetup(GLOBS, FILE);
-
-    expect(sourceOf(wrapper)).toEqual(
-      expect.stringContaining(
-        `import { runSetupFile } from ${JSON.stringify(RUNNER_URL)};`,
-      ),
+    return (resolveId as (source: string, importer?: string) => unknown)(
+      source,
+      importer,
     );
-    expect(sourceOf(wrapper)).toEqual(
-      expect.stringContaining(
-        `await runSetupFile(${JSON.stringify({ globs: GLOBS, file: FILE })}, ${JSON.stringify(PROVIDE_KEY)})`,
-      ),
-    );
-  });
+  };
 
-  it('should return one path for identical calls', () => {
-    expect(scopeSetup(GLOBS, FILE)).toEqual(scopeSetup([...GLOBS], FILE));
-  });
+  it.each([
+    { title: 'a relative file', file: FILE, expected: join(directory, FILE) },
+    { title: 'an absolute file', file: absolute, expected: absolute },
+  ])(
+    'should resolve the import of a wrapper to $title',
+    ({ file, expected }) => {
+      const wrapper = scopeSetup(GLOBS, file);
 
-  it('should return a different path when the globs or the file differ, or for a global setup of the same target', () => {
-    const wrappers = [
-      scopeSetup(GLOBS, FILE),
-      scopeSetup(['spec/ecr/**'], FILE),
-      scopeSetup(GLOBS, 'setup/ecr.ts'),
-      scopeGlobalSetup(GLOBS, FILE),
-    ];
+      expect(resolveImport('./scoped-setup.mjs', wrapper)).toEqual(expected);
+    },
+  );
 
-    expect(new Set(wrappers).size).toEqual(wrappers.length);
+  it('should leave every other import to Vite', () => {
+    expect(resolveImport('./log', join(directory, FILE))).toBeUndefined();
+    expect(
+      resolveImport('./scoped-setup.mjs', join(directory, FILE)),
+    ).toBeUndefined();
+    expect(resolveImport('./scoped-setup.mjs')).toBeUndefined();
   });
 });
