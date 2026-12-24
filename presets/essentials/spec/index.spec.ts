@@ -35,7 +35,12 @@ describe('fn:preset', () => {
     const node = await resolvePreset(preset, context);
 
     const overrides = existsSync(OVERRIDES) ? readdirSync(OVERRIDES) : [];
-    const templates = existsSync(TEMPLATES) ? readdirSync(TEMPLATES) : [];
+    // a folder holds files that the preset's own code reads, not assets
+    const templates = existsSync(TEMPLATES)
+      ? readdirSync(TEMPLATES, { withFileTypes: true })
+          .filter((entry) => entry.isFile())
+          .map((entry) => entry.name)
+      : [];
 
     const consumedOverrides = [
       node.definition.override?.scripts,

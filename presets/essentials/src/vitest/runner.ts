@@ -1,4 +1,4 @@
-// generated wrappers load this module natively, outside Vite, so it must import only bare specifiers
+// the scoped setup wrappers load this module natively, outside Vite, so it must import only bare specifiers
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
 import { globby } from 'globby';

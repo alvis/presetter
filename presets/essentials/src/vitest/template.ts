@@ -5,7 +5,7 @@ import { merge, mergeByKey } from 'presetter';
 import { configDefaults } from 'vitest/config';
 
 import { PROVIDE_KEY } from './provide';
-import { scopeGlobalSetup, scopeSetup } from './scope';
+import { linkScopedSetups, scopeGlobalSetup, scopeSetup } from './scope';
 import {
   detectScopedSetupFiles,
   detectSetupFiles,
@@ -101,6 +101,8 @@ export default asset<{ default: ViteUserConfig }>((current, context) => {
 
   return merge(current, {
     default: {
+      // every inline project inherits this, so a change to a scoped setup file selects its specs
+      plugins: [linkScopedSetups(projectRoot)],
       test: {
         name: packageJson.name!,
         projects: mergeByKey(
