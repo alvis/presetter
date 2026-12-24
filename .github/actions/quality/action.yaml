@@ -65,11 +65,17 @@ inputs:
     default: ''
   integration-test-args:
     default: ''
+  integration-test-tip-only:
+    description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+    default: 'true'
   end-to-end-test-script:
     description: package script for end-to-end tests, e.g. test:e2e; always runs in full; null or empty skips
     default: ''
   end-to-end-test-args:
     default: ''
+  end-to-end-test-tip-only:
+    description: 'on pull_request, run end-to-end tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+    default: 'true'
   test-env:
     description: secret KEY=VALUE lines exported only to the test runs; pass from secrets
     default: ''
@@ -137,6 +143,8 @@ runs:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         STACK_STOP_BRANCHES: ${{ inputs.stack-stop-branches }}
         CONFLICT_GATE: ${{ inputs.conflict-gate }}
+        # look for a layer above only when a test run depends on it
+        TIP_ONLY: ${{ (inputs.integration-test-script != '' && inputs.integration-test-tip-only == 'true') || (inputs.end-to-end-test-script != '' && inputs.end-to-end-test-tip-only == 'true') }}
       run: |
         # NOTE: Windows runners check out with core.autocrlf=true, so the scripts may arrive with CRLF endings; strip
         # the carriage returns before bash parses them (the assignment fails the step if the script cannot be read)
@@ -255,7 +263,8 @@ runs:
         bash -c "$script" run-test.sh
 
     - name: Integration Test
-      if: ${{ inputs.integration-test-script != '' }}
+      # `tip` is empty, and so never skips the tests, on other events and with the conflict gate off
+      if: ${{ inputs.integration-test-script != '' && (inputs.integration-test-tip-only != 'true' || steps.gate.outputs.tip != 'false') }}
       shell: bash
       env:
         SECRET_ENV: ${{ inputs.test-env }}
@@ -269,7 +278,7 @@ runs:
         bash -c "$script" run-test.sh
 
     - name: End-to-End Test
-      if: ${{ inputs.end-to-end-test-script != '' }}
+      if: ${{ inputs.end-to-end-test-script != '' && (inputs.end-to-end-test-tip-only != 'true' || steps.gate.outputs.tip != 'false') }}
       shell: bash
       env:
         SECRET_ENV: ${{ inputs.test-env }}
