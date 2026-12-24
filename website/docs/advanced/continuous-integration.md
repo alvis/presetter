@@ -209,6 +209,24 @@ Otherwise an open `develop` → `main` release pull request counts as the layer 
 
 Set `conflict-gate: false` to turn the gate off. The job then reads no pull requests, needs no `pull-requests: read`, and scopes integration tests to the pull request's base branch.
 
+### Integration Tests on the Stack Tip
+
+Every layer of a stack runs its integration tests by default, and each run covers the layers below it too. Set `integration-test-tip-only: true` to run them once, on the tip:
+
+```yaml
+with:
+  integration-test-script: test:int
+  integration-test-tip-only: true
+```
+
+The tip is the pull request that no other open pull request is based on, so a standalone pull request is its own tip. A draft on top counts as the tip. As the workflow skips drafts, no integration test then runs until that draft is ready. The option needs the conflict gate, which reads the stack.
+
+The tip's run covers the layers below it as they were when it started, so some cases need care:
+
+- Closing the pull request on top starts no new run for the one below. Rerun that one's job.
+- A push to a lower layer alone starts no run on the tip, and rerunning the tip's job tests its old merge commit. Rebase the layers above onto the push and push them too.
+- A `pull_request` trigger limited to `branches: [main]` never starts on a tip based on another layer, while the bottom layer skips. Leave the filter out.
+
 ## Changed-Only Pull Requests
 
 On `pull_request` events with `changed-only` on (the default), the action finds the merge bases of the checked-out merge commit with the pull request's base branch and with the stack's final target, and scopes each step:

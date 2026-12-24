@@ -65,6 +65,9 @@ inputs:
     default: ''
   integration-test-args:
     default: ''
+  integration-test-tip-only:
+    description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; needs conflict-gate'
+    default: 'false'
   end-to-end-test-script:
     description: package script for end-to-end tests, e.g. test:e2e; always runs in full; null or empty skips
     default: ''
@@ -110,7 +113,13 @@ runs:
         UNIT_SCRIPT: ${{ inputs.unit-test-script }}
         INTEGRATION_SCRIPT: ${{ inputs.integration-test-script }}
         END_TO_END_SCRIPT: ${{ inputs.end-to-end-test-script }}
+        CONFLICT_GATE: ${{ inputs.conflict-gate }}
+        TIP_ONLY: ${{ inputs.integration-test-tip-only }}
       run: |
+        if [ "$TIP_ONLY" = true ] && [ "$CONFLICT_GATE" = false ]; then
+          echo "::error::integration-test-tip-only needs conflict-gate, which reads the pull request stack"
+          exit 1
+        fi
         script=""
         case "$COVERAGE_BY" in
           '') ;;
@@ -137,6 +146,7 @@ runs:
         DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         STACK_STOP_BRANCHES: ${{ inputs.stack-stop-branches }}
         CONFLICT_GATE: ${{ inputs.conflict-gate }}
+        TIP_ONLY: ${{ inputs.integration-test-tip-only }}
       run: |
         # NOTE: Windows runners check out with core.autocrlf=true, so the scripts may arrive with CRLF endings; strip
         # the carriage returns before bash parses them (the assignment fails the step if the script cannot be read)
@@ -255,7 +265,7 @@ runs:
         bash -c "$script" run-test.sh
 
     - name: Integration Test
-      if: ${{ inputs.integration-test-script != '' }}
+      if: ${{ inputs.integration-test-script != '' && (inputs.integration-test-tip-only != 'true' || github.event_name != 'pull_request' || steps.gate.outputs.tip == 'true') }}
       shell: bash
       env:
         SECRET_ENV: ${{ inputs.test-env }}

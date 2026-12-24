@@ -94,6 +94,10 @@ on:
         description: 'arguments after `--`'
         type: string
         default: ''
+      integration-test-tip-only:
+        description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; needs conflict-gate'
+        type: boolean
+        default: false
       end-to-end-test-script:
         description: "package script for end-to-end tests, e.g. test:e2e; always runs in full; pass '' to skip (workflow inputs reject null)"
         type: string
@@ -198,6 +202,7 @@ jobs:
           unit-test-args: ${{ inputs.unit-test-args }}
           integration-test-script: ${{ inputs.integration-test-script }}
           integration-test-args: ${{ inputs.integration-test-args }}
+          integration-test-tip-only: ${{ inputs.integration-test-tip-only }}
           end-to-end-test-script: ${{ inputs.end-to-end-test-script }}
           end-to-end-test-args: ${{ inputs.end-to-end-test-args }}
           test-env: ${{ secrets.test-env }}
