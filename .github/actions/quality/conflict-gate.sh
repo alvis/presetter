@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # refuses a pull request that conflicts with its base, or that sits on a stack layer that conflicts with its own base,
-# and finds the branch the stack finally merges into
+# and finds the branch the stack finally merges into and, on request, whether the pull request is the stack's tip
 #
 # input (env):
 #   GH_TOKEN                  token for the GitHub API; needs `pull-requests: read`
@@ -8,6 +8,7 @@
 #   DEFAULT_BRANCH            repository default branch, where the stack walk always stops
 #   STACK_STOP_BRANCHES       further branches, one per line, where the stack walk stops, e.g. a git-flow `develop`
 #   CONFLICT_GATE             `false` turns the gate off: no API call, no conflict check and no stack target
+#   TIP_ONLY                  `true` also finds whether the pull request is the tip of its stack
 #   GITHUB_API_URL            set by the runner
 #   GITHUB_REPOSITORY         set by the runner, as <owner>/<repo>
 #   GITHUB_REPOSITORY_OWNER   set by the runner
@@ -15,8 +16,8 @@
 #   POLL_ATTEMPTS             reads of a pull request while GitHub still computes `mergeable`; default 5
 #   POLL_DELAY                seconds between those reads; default 3
 # output: `target=<branch>` in $GITHUB_OUTPUT, the base where the stack walk stopped (a standalone pull request's own
-#         base); exits 1 when a pull request in the stack conflicts, the stack is ambiguous or loops, or the API cannot
-#         be read
+#         base), and with TIP_ONLY `tip=true|false`; exits 1 when a pull request in the stack conflicts, the stack is
+#         ambiguous or loops, or the API cannot be read
 set -euo pipefail
 
 if [ "${CONFLICT_GATE:-true}" = false ]; then
@@ -63,7 +64,7 @@ api() {
   exit 1
 }
 
-# read a pull request into url, base and mergeable, retrying while GitHub still computes mergeable (null)
+# read a pull request into url, head, head_repo, base and mergeable, retrying while GitHub still computes mergeable (null)
 read_pull() {
   local attempt
   for ((attempt = 1; attempt <= attempts; attempt++)); do
@@ -73,6 +74,9 @@ read_pull() {
     sleep "$delay"
   done
   url=$(jq -r '.html_url' "$body")
+  head=$(jq -r '.head.ref' "$body")
+  # a deleted fork has no repository
+  head_repo=$(jq -r '.head.repo.full_name // empty' "$body")
   base=$(jq -r '.base.ref' "$body")
 }
 
@@ -100,16 +104,33 @@ is_stop() {
   return 1
 }
 
+# succeed when no open pull request, draft or not, is based on the branch of the one just read
+is_tip() {
+  # a branch of a fork can share its name with a base branch here, and other pull requests are based on a long-lived
+  # branch without being layers above it
+  if [ "$head_repo" != "$GITHUB_REPOSITORY" ] || is_stop "$head"; then return 0; fi
+  api "/repos/$GITHUB_REPOSITORY/pulls?state=open&base=$(jq -rn --arg base "$head" '$base | @uri')&per_page=1"
+  [ "$(jq 'length' "$body")" -eq 0 ]
+}
+
 check_pull "$PR_NUMBER"
 target="$base"
+
+if [ "${TIP_ONLY:-false}" = true ]; then
+  tip=false
+  if is_tip; then tip=true; fi
+  echo "stack tip: $tip"
+  echo "tip=$tip" >> "$GITHUB_OUTPUT"
+fi
+
 visited=" $PR_NUMBER "
 
 # walk down the stack: while the base is another open pull request's head, that pull request is the layer below
 layers=0
 while ! is_stop "$target"; do
-  head=$(jq -rn --arg head "$GITHUB_REPOSITORY_OWNER:$target" '$head | @uri')
+  below=$(jq -rn --arg head "$GITHUB_REPOSITORY_OWNER:$target" '$head | @uri')
   # two are enough to tell one layer below from an ambiguous stack
-  api "/repos/$GITHUB_REPOSITORY/pulls?state=open&head=$head&per_page=2"
+  api "/repos/$GITHUB_REPOSITORY/pulls?state=open&head=$below&per_page=2"
   count=$(jq 'length' "$body")
   [ "$count" -gt 0 ] || break
   if [ "$count" -gt 1 ]; then

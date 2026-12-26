@@ -110,13 +110,19 @@ route() {
 # pull <number> <head> <base> <mergeable> [<request number>]
 pull() {
   route "/repos/owner/repo/pulls/$1" 200 \
-    "{\"number\":$1,\"html_url\":\"https://github.test/owner/repo/pull/$1\",\"head\":{\"ref\":\"$2\"},\"base\":{\"ref\":\"$3\"},\"mergeable\":$4}" "${5:-}"
+    "{\"number\":$1,\"html_url\":\"https://github.test/owner/repo/pull/$1\",\"head\":{\"ref\":\"$2\",\"repo\":{\"full_name\":\"${head_repo:-owner/repo}\"}},\"base\":{\"ref\":\"$3\"},\"mergeable\":$4}" "${5:-}"
 }
 # heads <branch> [<number>...]: the open pull requests whose head is the branch
 heads() {
   local head
   head=$(jq -rn --arg head "owner:$1" '$head | @uri')
   route "/repos/owner/repo/pulls?state=open&head=$head&per_page=2" 200 "$(jq -cn '$ARGS.positional | map({number: tonumber})' --args "${@:2}")"
+}
+# above <branch> [<number>...]: the open pull requests based on the branch
+above() {
+  local base
+  base=$(jq -rn --arg base "$1" '$base | @uri')
+  route "/repos/owner/repo/pulls?state=open&base=$base&per_page=1" 200 "$(jq -cn '$ARGS.positional | map({number: tonumber})' --args "${@:2}")"
 }
 # gate [<env>...]: runs the gate for PR_NUMBER into $log with the given environment, keeping its status
 gate() {
@@ -246,6 +252,74 @@ expect "gate: a disabled gate passes without reading the API" "$status [$(output
 sent=$(cat "$sandbox"/api-*/headers | grep -cF -- "Authorization: Bearer $GH_TOKEN" || true)
 leaked=$(cat "$sandbox"/api-*/log | grep -cF -- "$GH_TOKEN" || true)
 expect "gate: the token reaches the API, but never the log" "$([ "$sent" -gt 0 ] && echo sent) $leaked" "sent 0"
+
+fresh tip-standalone
+export PR_NUMBER=10
+pull 10 feat/a main true
+above feat/a
+gate TIP_ONLY=true
+expect "tip: a standalone pull request is its own tip" "$status $(output tip) $(output target)" "0 true main"
+
+fresh tip-below
+pull 10 feat/a main true
+above feat/a 11
+gate TIP_ONLY=true
+expect "tip: a pull request with another on top is not the tip" "$status $(output tip) $(output target)" "0 false main"
+
+fresh tip-top
+export PR_NUMBER=11
+pull 11 feat/b feat/a true
+above feat/b
+heads feat/a 10
+pull 10 feat/a main true
+gate TIP_ONLY=true
+expect "tip: the top layer of a stack is the tip, and still targets the lowest base" "$status $(output tip) $(output target)" "0 true main"
+
+fresh tip-fork
+export PR_NUMBER=10
+head_repo=someone/repo pull 10 feat/a main true
+above feat/a 11
+gate TIP_ONLY=true
+expect "tip: a fork's branch named like a base here is the tip, with no lookup" "$status $(output tip) $(requested base_)" "0 true 0"
+
+fresh tip-long-lived
+pull 10 develop main true
+gate TIP_ONLY=true STACK_STOP_BRANCHES=develop
+expect "tip: a release pull request from a stop branch is the tip, with no lookup" "$status $(output tip) $(requested base_)" "0 true 0"
+
+fresh tip-unread
+pull 10 feat/a main true
+route "/repos/owner/repo/pulls?state=open&base=feat%2Fa&per_page=1" 500 '{"message":"boom"}'
+gate TIP_ONLY=true
+expect "tip: an unread stack fails the job" "$status $(output tip)" "1 "
+
+fresh tip-off
+pull 10 feat/a main true
+gate
+expect "tip: without TIP_ONLY nothing is looked up or output" "$status $(output tip) $(requested base_)" "0  0"
+
+# --- input validation ---------------------------------------------------------------------------------------------
+
+# the step's own script, read from action.yaml, so the simulation runs exactly what the action does
+validation_step=$(awk '
+  /^    - name: Input Validation$/ { found = 1 }
+  found && /^      run: \|$/ { body = 1; next }
+  body && /^    [^ ]/ { exit }
+  body { sub(/^ {8}/, ""); print }
+' "$action/action.yaml")
+# validate [<env>...]: runs the step as the runner would, into $log with the given environment, keeping its status
+validate() {
+  status=0
+  env COVERAGE_BY= UNIT_SCRIPT= INTEGRATION_SCRIPT= END_TO_END_SCRIPT= "$@" \
+    bash --noprofile --norc -eo pipefail -c "$validation_step" > "$log" 2>&1 || status=$?
+}
+
+fresh validation
+validate TIP_ONLY=true CONFLICT_GATE=false
+expect "validation: the tip rule without the conflict gate fails" "$status" "1"
+logged "validation: the error names both inputs" "::error::integration-test-tip-only needs conflict-gate"
+validate TIP_ONLY=true CONFLICT_GATE=true
+expect "validation: the tip rule with the conflict gate passes" "$status [$(cat "$log")]" "0 []"
 
 # --- change scope -------------------------------------------------------------------------------------------------
 
