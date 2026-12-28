@@ -481,7 +481,7 @@ See [Using TypeScript 7 with the TypeScript 6 API](../../introduction/installati
 - `@eslint-community/eslint-plugin-eslint-comments` - ESLint directive validation
 
 ### Build & Development
-- `tsrs` (^0.23.0-ts7.1.0-beta) - Rust port of the TypeScript 7 compiler, a drop-in `tsc` CLI
+- `tsrs` (^7.1.0) - Rust port of the TypeScript 7 compiler, a drop-in `tsc` CLI
 - `tsc-alias` (^1.9.0) - Path mapping and import path resolution
 - `cross-env` (^10.0.0) - Cross-platform environment variables
 - `jiti` (^2.4.0) - Runtime TypeScript and ESM support
