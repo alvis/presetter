@@ -283,7 +283,7 @@ build:typescript:tsc: tsrs -p tsconfig.build.json
 build:typescript:alias: tsc-alias --resolve-full-paths --resolve-package-subpaths --dir {output}
 ```
 
-`tsrs` (a Rust port of the TypeScript 7 compiler with a drop-in `tsc` CLI) compiles, then `tsc-alias` rewrites the emitted imports. `typescript` stays installed for `typecheck`, ESLint and editors.
+`tsrs` (a Rust port of the TypeScript 7 compiler with a drop-in `tsc` CLI) compiles, then `tsc-alias` rewrites the emitted imports. `@typescript/native` supplies `tsc` for `typecheck`, and `typescript` stays on TypeScript 6 only for tools that need its JavaScript API, such as ESLint.
 
 - **Why `tsc-alias --resolve-full-paths` is enough**: it rewrites extensionless relative specifiers to the emitted file (`./foo` → `./foo.js`) and directory specifiers to their index file (`./services` → `./services/index.js`, `.` → `./index.js`, `..` → `../index.js`). This covers static imports, re-exports, side-effect imports, literal dynamic `import()`, `require()` and `.d.ts` files. `--resolve-package-subpaths` adds an extension to deep imports into packages without an `exports` field (`pkg/deep` → `pkg/deep.js`), matching the behaviour of the previous pipeline. Packages with an `exports` field and native `#` subpath imports are never rewritten. Your source needs neither `.js` extensions nor NodeNext.
 - **Breaking change**: the build no longer rewrites `__dirname` / `__filename` in emitted ESM. ESM source must use `import.meta.dirname` / `import.meta.filename`, which every supported Node.js version (22.13 or later) provides.
@@ -499,7 +499,7 @@ export default preset('my-package', {
 TypeScript 7.0 launched without a stable programmatic compiler API. To use its native compiler while keeping the TypeScript 6 API available to tools that import from `typescript`, install both packages using npm aliases:
 
 ```bash
-npm install --save-dev '@typescript/native@npm:typescript@^7.0.2' 'typescript@npm:@typescript/typescript6@^6.0.2'
+npm install --save-dev '@typescript/native@npm:typescript@^7.1.2' 'typescript@npm:@typescript/typescript6@^6.0.2'
 ```
 
 Your development dependencies will include:
@@ -507,7 +507,7 @@ Your development dependencies will include:
 ```json
 {
   "devDependencies": {
-    "@typescript/native": "npm:typescript@^7.0.2",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "typescript": "npm:@typescript/typescript6@^6.0.2"
   }
 }
@@ -516,6 +516,8 @@ Your development dependencies will include:
 - `tsc` runs TypeScript 7 through the `@typescript/native` alias.
 - `tsc6` runs TypeScript 6 without conflicting with the `tsc` binary.
 - Imports such as `import ts from 'typescript'` retain the TypeScript 6 API through `@typescript/typescript6`.
+
+TypeScript 6 is a temporary dependency. It will be removed once every tool that the presets and website use runs without its JavaScript API. The tools known to need it are `typescript-eslint`, `@eslint-react/eslint-plugin`, `typedoc`, `@rollup/plugin-typescript` and `rollup-plugin-tsconfig-paths`; [typescript-eslint#13496](https://github.com/typescript-eslint/typescript-eslint/issues/13496) tracks `typescript-eslint`.
 
 See the [website installation guide](https://presetter.dev/docs/introduction/installation#using-typescript-7-with-the-typescript-6-api) and [Microsoft's side-by-side guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) for details.
 

@@ -80,7 +80,7 @@ Set up the basic package structure:
   "devDependencies": {
     "presetter": "^10.0.0",
     "@presetter/preset-essentials": "^10.0.0",
-    "@typescript/native": "npm:typescript@^7.0.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "typescript": "npm:@typescript/typescript6@^6.0.0"
   }
 }

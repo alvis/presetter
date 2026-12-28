@@ -118,7 +118,7 @@ TypeScript 7.0 launched without a stable programmatic compiler API. Tools that i
 Essentials declares both aliases in `setup.devDependencies`, so `presetter use` installs them automatically when they are missing. For manual setup, [Microsoft's side-by-side installation guidance](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/) uses these npm aliases:
 
 ```bash
-npm install --save-dev '@typescript/native@npm:typescript@^7.0.0' 'typescript@npm:@typescript/typescript6@^6.0.0'
+npm install --save-dev '@typescript/native@npm:typescript@^7.1.2' 'typescript@npm:@typescript/typescript6@^6.0.0'
 ```
 
 This adds the following development dependencies:
@@ -126,7 +126,7 @@ This adds the following development dependencies:
 ```json title="package.json"
 {
   "devDependencies": {
-    "@typescript/native": "npm:typescript@^7.0.0",
+    "@typescript/native": "npm:typescript@^7.1.2",
     "typescript": "npm:@typescript/typescript6@^6.0.0"
   }
 }
@@ -135,6 +135,8 @@ This adds the following development dependencies:
 - `tsc` runs the TypeScript 7 compiler installed under the `@typescript/native` alias.
 - `tsc6` runs the TypeScript 6 compiler, avoiding a conflict with the `tsc` binary.
 - Imports such as `import ts from 'typescript'` resolve to the TypeScript 6 API through the `@typescript/typescript6` compatibility package.
+
+TypeScript 6 is a temporary dependency. It will be removed once every tool that the presets and website use runs without its JavaScript API. The tools known to need it are `typescript-eslint`, `@eslint-react/eslint-plugin`, `typedoc`, `@rollup/plugin-typescript` and `rollup-plugin-tsconfig-paths`; [typescript-eslint#13496](https://github.com/typescript-eslint/typescript-eslint/issues/13496) tracks `typescript-eslint`.
 
 Verify the compiler versions after installation:
 

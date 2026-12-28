@@ -64,6 +64,7 @@
     "@presetter/preset-esm": "workspace:*",
     "@presetter/preset-react": "workspace:*",
     "@presetter/preset-web": "workspace:*",
+    "@typescript/native": "catalog:build",
     "docusaurus-plugin-typedoc": "catalog:docusaurus",
     "dotenv-cli": "catalog:utilities",
     "presetter": "workspace:*",

@@ -16,6 +16,17 @@ minimumReleaseAgeExclude:
   - '@storybook/addon-vitest@11.0.0'
   - eslint-plugin-storybook@11.0.0
   - storybook@11.0.0
+  - '@typescript-eslint/eslint-plugin@8.78.0'
+  - '@typescript-eslint/parser@8.78.0'
+  - '@typescript-eslint/project-service@8.78.0'
+  - '@typescript-eslint/scope-manager@8.78.0'
+  - '@typescript-eslint/tsconfig-utils@8.78.0'
+  - '@typescript-eslint/type-utils@8.78.0'
+  - '@typescript-eslint/types@8.78.0'
+  - '@typescript-eslint/typescript-estree@8.78.0'
+  - '@typescript-eslint/utils@8.78.0'
+  - '@typescript-eslint/visitor-keys@8.78.0'
+  - typescript-eslint@8.78.0
 
 catalogs:
   build:
@@ -23,7 +34,11 @@ catalogs:
     tsc-alias: ^1.9.0
     tsconfig-paths: ^4.0.0
     tsrs: ^7.1.0
-    typescript: ^6.0.0
+    # temporary: TypeScript 6 stays only until every tool the presets and website use runs without its JavaScript API;
+    # known so far: typescript-eslint, @eslint-react/eslint-plugin, typedoc, @rollup/plugin-typescript and rollup-plugin-tsconfig-paths
+    # (https://github.com/typescript-eslint/typescript-eslint/issues/13496)
+    typescript: npm:@typescript/typescript6@^6.0.0
+    '@typescript/native': npm:typescript@^7.1.2
 
   docusaurus:
     '@docusaurus/core': ^3.10.0
@@ -63,7 +78,7 @@ catalogs:
     eslint-plugin-sonarjs: ^4.2.0
     eslint-plugin-unicorn: ^77.0.0
     eslint-plugin-storybook: ^11.0.0
-    typescript-eslint: ^8.71.0
+    typescript-eslint: ^8.78.0
     husky: ^9.0.0
     leasot: ^14.0.0
     lint-staged: ^17.0.0
