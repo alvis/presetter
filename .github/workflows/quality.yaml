@@ -14,7 +14,7 @@ name: Quality
 # what the calling job grants; a caller that sets them grants `contents: read`, `pull-requests: read` for the pull request
 # conflict gate, plus `id-token: write` for OIDC registry auth
 #
-# concurrency is built in: a newer run cancels the older one in the same group, see the job
+# concurrency is built in: a newer run of a pull request cancels the older one, see the job
 #
 # workflow inputs reject `null`: to skip a step, pass an empty string instead
 on:
@@ -57,15 +57,13 @@ on:
         type: string
         default: ''
       changed-only:
-        description: "on pull requests, unit tests run vitest `--changed` against the base branch, integration tests against the stack's final target, and lint gets the changed files; every other event runs in full, and pull_request_target, which is not a pull_request event, also skips the conflict gate"
+        description: "on pull requests, unit tests run vitest `--changed` against the base branch, integration tests against the stack's final target, and lint gets the changed files; a manual dispatch on a branch other than the default one compares with the default branch; a changed lockfile adds every test of the packages it reaches; every other event runs in full, and pull_request_target, which is not a pull_request event, also skips the conflict gate"
         type: boolean
         default: true
       full-run-paths:
-        description: patterns, one per line (`*` also crosses `/`), whose change forces a full run
+        description: 'patterns, one per line (`*` also crosses `/`), whose change forces a full run; pnpm-lock.yaml and pnpm-workspace.yaml need no pattern, as their changes are scoped to the packages they reach, or run in full when they cannot be'
         type: string
-        default: |
-          pnpm-lock.yaml
-          pnpm-workspace.yaml
+        default: ''
       cache-paths:
         description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved on every event but pull_request_target
         type: string
@@ -94,8 +92,12 @@ on:
         description: 'arguments after `--`'
         type: string
         default: ''
+      integration-test-label:
+        description: 'when set, run integration tests only on a pull request with this label, on any layer of a stack, or on a manual dispatch whose integration-test input is true; empty runs them on every event'
+        type: string
+        default: ''
       integration-test-tip-only:
-        description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+        description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, conflict-gate off, or a label set for them runs them on every layer'
         type: boolean
         default: true
       end-to-end-test-script:
@@ -106,8 +108,12 @@ on:
         description: 'arguments after `--`'
         type: string
         default: ''
+      end-to-end-test-label:
+        description: 'when set, run end-to-end tests only on a pull request with this label, on any layer of a stack, or on a manual dispatch whose end-to-end-test input is true; empty runs them on every event'
+        type: string
+        default: ''
       end-to-end-test-tip-only:
-        description: 'on pull_request, run end-to-end tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+        description: 'on pull_request, run end-to-end tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, conflict-gate off, or a label set for them runs them on every layer'
         type: boolean
         default: true
       coverage-test-by:
@@ -150,9 +156,10 @@ jobs:
     # a label, or a JSON object or array such as {"group":"small"}; '' falls through both to ubuntu-latest
     runs-on: ${{ (startsWith(inputs.runner, '{') || startsWith(inputs.runner, '[')) && fromJSON(inputs.runner) || inputs.runner || 'ubuntu-latest' }}
     timeout-minutes: ${{ inputs.timeout-minutes }}
-    # cancel superseded runs; `-quality-` avoids cancelling a caller's own workflow-ref group, runner and node version split matrix legs
+    # cancel superseded runs of a pull request; any other run gets a group of its own, so a push never cancels the check
+    # of the commit before it, not even one still waiting to start; `-quality-` avoids cancelling a caller's own workflow-ref group, runner and node version split matrix legs
     concurrency:
-      group: ${{ github.workflow }}-quality-${{ github.ref }}-${{ inputs.runner }}-${{ inputs.node-version }}
+      group: ${{ github.workflow }}-quality-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}-${{ inputs.runner }}-${{ inputs.node-version }}
       cancel-in-progress: true
     steps:
       # the caller's repository first: a checkout into the workspace root empties it unless it already is a repository
@@ -161,7 +168,7 @@ jobs:
         with:
           # the merge bases with the base branch and the stack's target need history; with persist-credentials off,
           # change-scope.sh cannot fetch more later on a private repository, so a missing branch there means a full run
-          fetch-depth: ${{ (inputs.changed-only && github.event_name == 'pull_request') && '0' || '1' }}
+          fetch-depth: ${{ (inputs.changed-only && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch))) && '0' || '1' }}
           # later steps run repository scripts, which must not be able to read the checkout token
           persist-credentials: false
       # this workflow's own commit, so the action always matches the workflow the caller called; only .github/actions,
@@ -206,9 +213,11 @@ jobs:
           unit-test-args: ${{ inputs.unit-test-args }}
           integration-test-script: ${{ inputs.integration-test-script }}
           integration-test-args: ${{ inputs.integration-test-args }}
+          integration-test-label: ${{ inputs.integration-test-label }}
           integration-test-tip-only: ${{ inputs.integration-test-tip-only }}
           end-to-end-test-script: ${{ inputs.end-to-end-test-script }}
           end-to-end-test-args: ${{ inputs.end-to-end-test-args }}
+          end-to-end-test-label: ${{ inputs.end-to-end-test-label }}
           end-to-end-test-tip-only: ${{ inputs.end-to-end-test-tip-only }}
           test-env: ${{ secrets.test-env }}
           coverage-test-by: ${{ inputs.coverage-test-by }}

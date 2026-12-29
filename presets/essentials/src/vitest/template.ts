@@ -109,8 +109,9 @@ export default asset<{ default: ViteUserConfig }>((current, context) => {
           'test.name',
           isProjectSelected ? [unit, int, e2e] : [unit],
         ),
-        // Vitest only supports teardownTimeout at the root, so it covers every project.
-        teardownTimeout: 600_000,
+        // releasing what INT and E2E provision can take minutes, and Vitest only takes this limit at the root; a bare
+        // run keeps Vitest's own, so a worker that never exits cannot hold up a finished unit run
+        ...(isProjectSelected && { teardownTimeout: 600_000 }),
         // every inline project inherits this, so scoped setup wrappers can resolve paths from here.
         provide: { [PROVIDE_KEY]: projectRoot },
         passWithNoTests: true,

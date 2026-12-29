@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # simulates the quality action's scripts locally, with no runner and no network:
-# the conflict gate against a fake GitHub API, the change scope against a throwaway repository with a pull request stack,
+# the conflict gate against a fake GitHub API, the change scope against throwaway repositories with a pull request stack,
+# the packages a lockfile change reaches,
 # the arguments run-test.sh hands pnpm, the registry auth and install step against fake OIDC and registry endpoints,
 # the pnpm version the Lockfile Detection step picks, the caches a pull_request_target run never saves,
 # and what the Lint Drift Check step logs
@@ -320,7 +321,7 @@ git init -q -b main "$repo"
   git remote add origin "$sandbox/origin.git"
   git switch -q -c feat-a
   commit src/a.ts a
-  commit pnpm-lock.yaml lock
+  commit build.config.ts config
   git switch -q -c feat-b
   commit src/b.ts b
   commit src/c.ts c
@@ -353,10 +354,10 @@ expect "scope: unit tests diff against the merge base with the pull request's ba
 expect "scope: integration tests diff against the merge base with the stack's target" "$(output integration-base)" "$(rev main~1)"
 expect "scope: lint gets the pull request's own changed files" "$(sed -n '/^changed-files<</,/^ghadelim_/p' "$GITHUB_OUTPUT" | sed '1d;$d' | tr '\n' ' ')" "src/b.ts src/c.ts "
 
-scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=feat-a TARGET_REF=main FULL_RUN_PATHS=pnpm-lock.yaml
+scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=feat-a TARGET_REF=main FULL_RUN_PATHS=build.config.ts
 expect "scope: a full-run path below this layer runs only integration tests in full" "$(output unit-base) [$(output integration-base)]" "$(rev feat-a) []"
 
-scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=main TARGET_REF=main FULL_RUN_PATHS=pnpm-lock.yaml
+scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=main TARGET_REF=main FULL_RUN_PATHS=build.config.ts
 expect "scope: a full-run path in this pull request runs everything in full" "$(wc -c < "$GITHUB_OUTPUT" | tr -d ' ')" "0"
 
 scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=feat-a TARGET_REF='' FULL_RUN_PATHS=''
@@ -383,6 +384,207 @@ expect "scope: a shallow checkout is unshallowed to reach the merge base" \
 
 scope CHANGED_ONLY=false EVENT=workflow_dispatch BASE_REF='' TARGET_REF='' FULL_RUN_PATHS=''
 expect "scope: a manual dispatch runs in full" "$(wc -c < "$GITHUB_OUTPUT" | tr -d ' ') $(grep -c 'full run: workflow_dispatch event' "$sandbox/scope-log")" "0 1"
+
+# --- dependency scope ---------------------------------------------------------------------------------------------
+
+# app -> lib -> left-pad -> repeat, and tool -> kleur; the root installs vitest and links app
+deps="$sandbox/deps"
+git init -q -b main "$deps"
+git -C "$deps" config user.email simulate@example.com
+git -C "$deps" config user.name simulate
+git -C "$deps" config commit.gpgsign false
+# lockfile [<name=value>...]: a pnpm lockfile, with the named versions replaced
+lockfile() {
+  local leftpad=1.0.0 repeat=1.0.0 kleur=1.0.0 vitest=1.0.0 range=^1.0.0 peers=true integrity=sha512-a extra=''
+  [ $# -eq 0 ] || local "$@"
+  cat << EOF
+lockfileVersion: '9.0'
+
+settings:
+  autoInstallPeers: $peers
+
+catalogs:
+  default:
+    kleur:
+      specifier: $range
+      version: $kleur
+
+importers:
+
+  .:
+    devDependencies:
+      app:
+        specifier: workspace:*
+        version: link:packages/app
+      vitest:
+        specifier: ^1.0.0
+        version: $vitest
+
+  packages/app:
+    dependencies:
+      lib:
+        specifier: workspace:*
+        version: link:../lib
+
+  packages/lib:
+    dependencies:
+      '@scope/left-pad':
+        specifier: ^1.0.0
+        version: $leftpad(repeat@$repeat)
+
+  packages/tool:
+    dependencies:
+      kleur:
+        specifier: 'catalog:'
+        version: $kleur
+$extra
+packages:
+
+  '@scope/left-pad@$leftpad':
+    resolution: {integrity: sha512-left}
+    deprecated: |-
+      Use String.prototype.padStart():
+      it is built in
+
+  kleur@$kleur:
+    resolution: {integrity: $integrity}
+
+  repeat@$repeat:
+    resolution: {integrity: sha512-repeat}
+
+  vitest@$vitest:
+    resolution: {integrity: sha512-vitest}
+
+snapshots:
+
+  '@scope/left-pad@$leftpad(repeat@$repeat)':
+    dependencies:
+      repeat: $repeat
+
+  kleur@$kleur: {}
+
+  repeat@$repeat: {}
+
+  vitest@$vitest: {}
+EOF
+}
+# workspace [<name=value>...]: the workspace file, with the named values replaced
+workspace() {
+  local range=^1.0.0 builds=true
+  [ $# -eq 0 ] || local "$@"
+  printf 'packages:\n- packages/*\n\n# shared versions\ncatalog:\n  kleur: %s\n\nallowBuilds:\n  esbuild: %s\n' "$range" "$builds"
+}
+save() { git -C "$deps" add -A && git -C "$deps" commit -q --allow-empty -m "$1"; }
+lockfile > "$deps/pnpm-lock.yaml"
+workspace > "$deps/pnpm-workspace.yaml"
+save base
+# dependents <lockfile> <workspace file> [<base lockfile>]: what the change from the base reaches, space-joined, or the
+# reason it cannot be scoped
+dependents() {
+  local base
+  git -C "$deps" switch -q --detach main
+  if [ $# -gt 2 ]; then
+    printf '%s\n' "$3" > "$deps/pnpm-lock.yaml"
+    save base
+  fi
+  base="$(git -C "$deps" rev-parse HEAD)"
+  printf '%s\n' "$1" > "$deps/pnpm-lock.yaml"
+  printf '%s\n' "$2" > "$deps/pnpm-workspace.yaml"
+  save change
+  (cd "$deps" && node "$action/dependency-scope.mjs" "$base" 2>&1) | tr '\n' ' '
+}
+
+expect "dependencies: an upgrade reaches the package that installs it" \
+  "$(dependents "$(lockfile kleur=1.1.0)" "$(workspace)")" "packages/tool "
+expect "dependencies: a transitive upgrade reaches every package above it, but not the root that links them" \
+  "$(dependents "$(lockfile repeat=1.1.0)" "$(workspace)")" "packages/app packages/lib "
+expect "dependencies: new contents of the same version reach their package" \
+  "$(dependents "$(lockfile integrity=sha512-b)" "$(workspace)")" "packages/tool "
+expect "dependencies: a catalog range that installs the same version reaches nothing" \
+  "$(dependents "$(lockfile range=^1.0.1)" "$(workspace range=^1.0.1)")" ""
+expect "dependencies: an added package is reached" \
+  "$(dependents "$(lockfile extra=$'\n  packages/new: {}\n')" "$(workspace)")" "packages/new "
+expect "dependencies: a changed dependency of the root cannot be scoped" \
+  "$(dependents "$(lockfile vitest=1.1.0)" "$(workspace)")" "pnpm-lock.yaml: the root package's dependencies changed "
+# the root gets vitest through a workspace package that it links, and names it nowhere
+through_link() {
+  lockfile "vitest=$1" extra=$'\n  packages/testing:\n    dependencies:\n      vitest:\n        specifier: ^1.0.0\n        version: '"$1"$'\n' |
+    sed '/^  \.:$/,/^  packages/{/^      vitest:$/,/version:/d;}'
+}
+expect "dependencies: a changed test runner cannot be scoped, wherever it is installed" \
+  "$(dependents "$(through_link 1.1.0)" "$(workspace)" "$(through_link 1.0.0)")" "pnpm-lock.yaml: the test runner changed "
+# two packages of their own keep both versions installed, while testing moves from one to the other
+both_runners() {
+  local lock
+  lock="$(lockfile vitest=1.0.0 extra=$'\n  packages/testing:\n    dependencies:\n      vitest:\n        specifier: ^1.0.0\n        version: '"$1"$'\n\n  packages/legacy:\n    dependencies:\n      vitest:\n        specifier: ^1.0.0\n        version: 1.0.0\n\n  packages/other:\n    dependencies:\n      vitest:\n        specifier: ^1.0.0\n        version: 1.1.0\n' |
+    sed '/^  \.:$/,/^  packages/{/^      vitest:$/,/version:/d;}')"
+  printf '%s\n\n  vitest@1.1.0: {}\n' "$lock"
+}
+expect "dependencies: a move to a test runner that is already installed cannot be scoped" \
+  "$(dependents "$(both_runners 1.1.0)" "$(workspace)" "$(both_runners 1.0.0)")" "pnpm-lock.yaml: the test runner changed "
+# the root links middle, which links one of two packages that install different versions of vitest
+through_middle() {
+  both_runners 1.0.0 | sed 's/link:packages\/app$/link:packages\/middle/' | awk -v to="$1" '
+    /^  packages\/testing:$/ { printf "  packages/middle:\n    dependencies:\n      runner:\n        specifier: workspace:*\n        version: link:../%s\n\n", to }
+    { print }'
+}
+expect "dependencies: a relinked package between the root and its test runner cannot be scoped" \
+  "$(dependents "$(through_middle other)" "$(workspace)" "$(through_middle testing)")" "pnpm-lock.yaml: the test runner changed "
+# published <kleur version> <link>: a site that links the directory which tool publishes from
+published() {
+  lockfile "kleur=$1" extra=$'\n  packages/site:\n    dependencies:\n      tool:\n        specifier: workspace:*\n        version: link:'"$2"$'\n' |
+    awk '{ print } /^  packages\/tool:$/ { print "    publishDirectory: dist" }'
+}
+expect "dependencies: a link to the directory a package publishes from reaches what links it" \
+  "$(dependents "$(published 1.1.0 ../tool/dist)" "$(workspace)" "$(published 1.0.0 ../tool/dist)")" "packages/tool packages/site "
+expect "dependencies: a link to a directory of no known package cannot be scoped" \
+  "$(dependents "$(published 1.1.0 ../tool/out)" "$(workspace)" "$(published 1.0.0 ../tool/out)")" "pnpm-lock.yaml: no workspace package at packages/tool/out "
+expect "dependencies: a change that reaches every package cannot be scoped" \
+  "$(dependents "$(lockfile kleur=1.1.0 leftpad=1.1.0)" "$(workspace)")" "pnpm-lock.yaml: the change reaches every package "
+expect "dependencies: an install setting in the lockfile cannot be scoped" \
+  "$(dependents "$(lockfile peers=false)" "$(workspace)")" "pnpm-lock.yaml: settings changed "
+expect "dependencies: a workspace setting the lockfile does not show cannot be scoped" \
+  "$(dependents "$(lockfile)" "$(workspace builds=false)")" "pnpm-workspace.yaml: allowBuilds changed "
+expect "dependencies: another lockfile version cannot be scoped" \
+  "$(dependents "$(lockfile | sed "s/'9.0'/'10.0'/")" "$(workspace)")" "pnpm-lock.yaml: unsupported lockfileVersion '10.0' "
+expect "dependencies: a dependency with no snapshot cannot be scoped" \
+  "$(dependents "$(lockfile | sed 's/^  repeat@1.0.0: {}$//')" "$(workspace)")" "pnpm-lock.yaml: no snapshot for repeat@1.0.0 "
+expect "dependencies: an unreadable lockfile cannot be scoped" \
+  "$(dependents '<<<<<<< ours' "$(workspace)")" "pnpm-lock.yaml: cannot read the line <<<<<<< ours "
+
+# a stack main <- lower <- upper, whose lower layer upgrades kleur and whose upper layer changes a source file
+export GITHUB_ACTION_PATH="$action"
+git init -q --bare "$sandbox/deps-origin.git"
+git -C "$deps" remote add origin "$sandbox/deps-origin.git"
+git -C "$deps" switch -q -c lower main
+lockfile kleur=1.1.0 > "$deps/pnpm-lock.yaml"
+save lower
+git -C "$deps" switch -q -c upper
+echo 'export {}' > "$deps/index.ts"
+save upper
+git -C "$deps" push -q origin main lower upper
+# block <name>: a multi-line value the last run wrote to its GITHUB_OUTPUT, space-joined
+block() { sed -n "/^$1<</,/^ghadelim_/p" "$GITHUB_OUTPUT" | sed '1d;$d' | tr '\n' ' '; }
+
+checkout="$deps" scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=lower TARGET_REF=main FULL_RUN_PATHS=''
+expect "scope: a dependency change below this layer adds its packages to the integration tests alone" \
+  "[$(block unit-directories)] [$(block integration-directories)] [$(block changed-files)]" "[] [packages/tool ] [index.ts ]"
+
+git -C "$deps" switch -q lower
+checkout="$deps" scope CHANGED_ONLY=true EVENT=workflow_dispatch BASE_REF=main TARGET_REF='' FULL_RUN_PATHS=''
+expect "scope: a dependency change adds its packages to both test runs, and lints in full" \
+  "$(output unit-base) [$(block unit-directories)] [$(block integration-directories)] [$(block changed-files)]" \
+  "$(git -C "$deps" rev-parse main) [packages/tool ] [packages/tool ] []"
+
+checkout="$deps" scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=main TARGET_REF='' FULL_RUN_PATHS=pnpm-lock.yaml
+expect "scope: a caller can still run everything on a lockfile change" "$(wc -c < "$GITHUB_OUTPUT" | tr -d ' ')" "0"
+
+git -C "$deps" switch -q -c root-tool main
+lockfile vitest=1.1.0 > "$deps/pnpm-lock.yaml"
+save root-tool
+checkout="$deps" scope CHANGED_ONLY=true EVENT=pull_request BASE_REF=main TARGET_REF='' FULL_RUN_PATHS=''
+expect "scope: a dependency change that cannot be scoped runs everything in full" "$(wc -c < "$GITHUB_OUTPUT" | tr -d ' ')" "0"
+scoped "scope: the notice says why it cannot be scoped" "full run: pnpm-lock.yaml: the root package's dependencies changed"
 
 # --- run-test.sh arguments ----------------------------------------------------------------------------------------
 
@@ -411,6 +613,37 @@ expect "args: a run with no arguments passes no --" \
 expect "args: lint gets the changed files, with a leading - guarded" \
   "$(run SCRIPT=lint ARGS=--fix CHANGED_FILES=$'src/a.ts\n-b.ts')" \
   "run lint -- src/a.ts ./-b.ts --fix "
+
+# pnpm that appends each run's arguments on a line, and fails the run whose arguments contain $FAIL_ON
+mkdir -p "$sandbox/runs-bin" "$sandbox/project"
+cat > "$sandbox/runs-bin/pnpm" << 'EOF'
+#!/usr/bin/env bash
+echo "$*" >> "$PNPM_ARGS"
+case "$*" in *"${FAIL_ON:-no such argument}"*) exit 3 ;; esac
+EOF
+chmod +x "$sandbox/runs-bin/pnpm"
+# runs <env...>: every pnpm run run-test.sh makes in a project, one per line, then the exit status
+runs() {
+  local code=0
+  : > "$PNPM_ARGS"
+  (cd "$sandbox/project" && env -u CHANGED_FILES -u CHANGED_FILES_ARGS -u COVERAGE_ARGS -u ARGS PATH="$sandbox/runs-bin:$PATH" "$@" \
+    bash "$action/run-test.sh" > /dev/null) || code=$?
+  sed "s|$(cd "$sandbox/project" && pwd)|<root>|g" "$PNPM_ARGS"
+  echo "exit $code"
+}
+directories=$'packages/app\npackages/lib'
+expect "args: directories run whole, by absolute path, after the changed-only run and without its coverage" \
+  "$(runs SCRIPT=test ARGS=--project=UNIT CHANGED_SINCE=abc123 COVERAGE_ARGS=--coverage TEST_DIRECTORIES="$directories")" \
+  "run test -- --project=UNIT --changed abc123 --coverage --coverage.changed=abc123
+run test -- <root>/packages/app/ <root>/packages/lib/ --project=UNIT
+exit 0"
+expect "args: a failed changed-only run still runs the directories, and fails" \
+  "$(runs SCRIPT=test CHANGED_SINCE=abc123 FAIL_ON=--changed TEST_DIRECTORIES=packages/app)" \
+  "run test -- --changed abc123
+run test -- <root>/packages/app/
+exit 3"
+expect "args: a failed run of the directories fails" \
+  "$(runs SCRIPT=test CHANGED_SINCE=abc123 FAIL_ON=packages/app TEST_DIRECTORIES=packages/app | tail -n 1)" "exit 3"
 
 # --- registry auth and install ------------------------------------------------------------------------------------
 
@@ -675,7 +908,7 @@ expect "cache: the tool cache is never saved on pull_request_target" "$(conditio
   "\${{ always() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}"
 # shellcheck disable=SC2016
 expect "cache: nor is the pnpm store" \
-  "$(grep -cxF "        save-cache: \${{ github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
+  "$(grep -cxF "        save-cache: \${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
 
 # --- lint drift check ---------------------------------------------------------------------------------------------
 

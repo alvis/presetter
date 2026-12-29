@@ -4,6 +4,7 @@ description: pnpm quality gate for standalone and monorepo projects; pull reques
 # callers own the job: triggers, runs-on, concurrency, permissions, timeouts, and any steps before or after this one
 # on pull_request, the conflict gate reads pull requests through github.token, so the job needs `pull-requests: read`
 # unless conflict-gate is false
+# only a run on the default branch saves the pnpm store, so run the action on pushes to it, or no run finds a store
 # on pull_request_target, which runs in the base branch's cache scope, the action restores the pnpm store and the tool
 # cache but saves neither; pnpm/setup still saves its lockfile verification record, so never run a pull request's code
 # there
@@ -11,7 +12,7 @@ description: pnpm quality gate for standalone and monorepo projects; pull reques
 # can pass each one through
 inputs:
   checkout:
-    description: 'check out the repository first; set false when an earlier step already did, e.g. to run a local action before install; a caller that checks out itself needs `fetch-depth: 0` for changed-only pull requests: the fallback fetch of a missing branch cannot authenticate on a private repository checked out with `persist-credentials: false`, so such a run goes full'
+    description: 'check out the repository first; set false when an earlier step already did, e.g. to run a local action before install; a caller that checks out itself needs `fetch-depth: 0` for a changed-only run: the fallback fetch of a missing branch cannot authenticate on a private repository checked out with `persist-credentials: false`, so such a run goes full'
     default: 'true'
   node-version:
     description: pnpm runtime selector, e.g. lts or 24
@@ -38,13 +39,11 @@ inputs:
     description: "branches, one per line, where the conflict gate's stack walk stops; the branch it stops at becomes the stack's final target; list long-lived branches such as a git-flow develop, so a release pull request from them is never treated as a stack layer; the default branch always stops the walk, and null or empty stops only there"
     default: ${{ github.event.repository.default_branch }}
   changed-only:
-    description: "on pull requests, unit tests run vitest `--changed` against the base branch, integration tests against the stack's final target, and lint gets the changed files; every other event runs in full, and pull_request_target, which is not a pull_request event, also skips the conflict gate"
+    description: "on pull requests, unit tests run vitest `--changed` against the base branch, integration tests against the stack's final target, and lint gets the changed files; a manual dispatch on a branch other than the default one compares with the default branch; a changed lockfile adds every test of the packages it reaches; every other event runs in full, and pull_request_target, which is not a pull_request event, also skips the conflict gate"
     default: 'true'
   full-run-paths:
-    description: patterns, one per line (`*` also crosses `/`), whose change forces a full run
-    default: |
-      pnpm-lock.yaml
-      pnpm-workspace.yaml
+    description: 'patterns, one per line (`*` also crosses `/`), whose change forces a full run; pnpm-lock.yaml and pnpm-workspace.yaml need no pattern, as their changes are scoped to the packages they reach, or run in full when they cannot be'
+    default: ''
   cache-paths:
     description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved on every event but pull_request_target
     default: ''
@@ -65,16 +64,22 @@ inputs:
     default: ''
   integration-test-args:
     default: ''
+  integration-test-label:
+    description: 'when set, run integration tests only on a pull request with this label, on any layer of a stack, or on a manual dispatch whose integration-test input is true; empty runs them on every event'
+    default: ''
   integration-test-tip-only:
-    description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+    description: 'on pull_request, run integration tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, conflict-gate off, or a label set for them runs them on every layer'
     default: 'true'
   end-to-end-test-script:
     description: package script for end-to-end tests, e.g. test:e2e; always runs in full; null or empty skips
     default: ''
   end-to-end-test-args:
     default: ''
+  end-to-end-test-label:
+    description: 'when set, run end-to-end tests only on a pull request with this label, on any layer of a stack, or on a manual dispatch whose end-to-end-test input is true; empty runs them on every event'
+    default: ''
   end-to-end-test-tip-only:
-    description: 'on pull_request, run end-to-end tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, or conflict-gate off, runs them on every layer'
+    description: 'on pull_request, run end-to-end tests only on the tip of a stack, the pull request that no other open one is based on, a draft included; a standalone pull request is its own tip; false, conflict-gate off, or a label set for them runs them on every layer'
     default: 'true'
   test-env:
     description: secret KEY=VALUE lines exported only to the test runs; pass from secrets
@@ -100,7 +105,7 @@ inputs:
 
 outputs:
   changed-files:
-    description: the changed files lint was scoped to, one per line; empty on a full run
+    description: the changed files lint was scoped to, one per line; empty when lint runs in full
     value: ${{ steps.scope.outputs.changed-files }}
   stack-target:
     description: on pull_request, the branch the pull request stack finally merges into (a standalone pull request's base); empty on other events
@@ -144,7 +149,7 @@ runs:
         STACK_STOP_BRANCHES: ${{ inputs.stack-stop-branches }}
         CONFLICT_GATE: ${{ inputs.conflict-gate }}
         # look for a layer above only when a test run depends on it
-        TIP_ONLY: ${{ (inputs.integration-test-script != '' && inputs.integration-test-tip-only == 'true') || (inputs.end-to-end-test-script != '' && inputs.end-to-end-test-tip-only == 'true') }}
+        TIP_ONLY: ${{ (inputs.integration-test-script != '' && inputs.integration-test-label == '' && inputs.integration-test-tip-only == 'true') || (inputs.end-to-end-test-script != '' && inputs.end-to-end-test-label == '' && inputs.end-to-end-test-tip-only == 'true') }}
       run: |
         # NOTE: Windows runners check out with core.autocrlf=true, so the scripts may arrive with CRLF endings; strip
         # the carriage returns before bash parses them (the assignment fails the step if the script cannot be read)
@@ -157,7 +162,7 @@ runs:
       with:
         # the merge bases with the base branch and the stack's target need history; with persist-credentials off,
         # change-scope.sh cannot fetch more later on a private repository, so a missing branch there means a full run
-        fetch-depth: ${{ (inputs.changed-only == 'true' && github.event_name == 'pull_request') && '0' || '1' }}
+        fetch-depth: ${{ (inputs.changed-only == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch))) && '0' || '1' }}
         # later steps run repository scripts, which must not be able to read the checkout token
         persist-credentials: false
 
@@ -184,9 +189,10 @@ runs:
         version: ${{ steps.lockfile.outputs.pnpm-version }}
         runtime: node@${{ inputs.node-version || 'lts' }}
         cache: true
-        # pull_request_target runs in the base branch's cache scope, so a store a pull request's code could have altered
-        # is never saved there; pnpm/setup still saves its lockfile verification record, whatever this says
-        save-cache: ${{ github.event_name != 'pull_request_target' }}
+        # every branch restores the default branch's store, and downloads only what it lacks, so a store of its own costs
+        # more to upload than it saves; pull_request_target also runs on the default branch, where a pull request's code
+        # must not alter the store; pnpm/setup still saves its lockfile verification record, whatever this says
+        save-cache: ${{ github.ref_name == github.event.repository.default_branch && github.event_name != 'pull_request_target' }}
         cache-dependency-path: ${{ steps.lockfile.outputs.cache-path }}
         install: false
 
@@ -218,9 +224,10 @@ runs:
       name: Change Scope Detection
       shell: bash
       env:
-        CHANGED_ONLY: ${{ inputs.changed-only == 'true' && github.event_name == 'pull_request' }}
+        # a manual dispatch on a branch is scoped to what the branch changes; on the default branch or a tag it runs in full
+        CHANGED_ONLY: ${{ inputs.changed-only == 'true' && (github.event_name == 'pull_request' || (github.event_name == 'workflow_dispatch' && github.ref_type == 'branch' && github.ref_name != github.event.repository.default_branch)) }}
         EVENT: ${{ github.event_name }}
-        BASE_REF: ${{ github.event.pull_request.base.ref }}
+        BASE_REF: ${{ github.event.pull_request.base.ref || github.event.repository.default_branch }}
         TARGET_REF: ${{ steps.gate.outputs.target }}
         FULL_RUN_PATHS: ${{ inputs.full-run-paths }}
       run: |
@@ -257,6 +264,7 @@ runs:
         ARGS: ${{ inputs.unit-test-args }}
         # the pull request's own changes: for a stacked pull request, since the layer below
         CHANGED_SINCE: ${{ steps.scope.outputs.unit-base }}
+        TEST_DIRECTORIES: ${{ steps.scope.outputs.unit-directories }}
         COVERAGE_ARGS: ${{ inputs.coverage-test-by == 'unit' && inputs.coverage-test-args || '' }}
       run: |
         script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/run-test.sh")
@@ -264,7 +272,16 @@ runs:
 
     - name: Integration Test
       # `tip` is empty, and so never skips the tests, on other events and with the conflict gate off
-      if: ${{ inputs.integration-test-script != '' && (inputs.integration-test-tip-only != 'true' || steps.gate.outputs.tip != 'false') }}
+      if: >-
+        ${{
+          inputs.integration-test-script != '' && (
+            inputs.integration-test-label != ''
+            && (contains(github.event.pull_request.labels.*.name, inputs.integration-test-label)
+              || (github.event_name == 'workflow_dispatch' && github.event.inputs.integration-test == 'true'))
+            || inputs.integration-test-label == ''
+            && (inputs.integration-test-tip-only != 'true' || steps.gate.outputs.tip != 'false')
+          )
+        }}
       shell: bash
       env:
         SECRET_ENV: ${{ inputs.test-env }}
@@ -272,13 +289,23 @@ runs:
         ARGS: ${{ inputs.integration-test-args }}
         # what the whole stack brings to its final target, not only this layer
         CHANGED_SINCE: ${{ steps.scope.outputs.integration-base }}
+        TEST_DIRECTORIES: ${{ steps.scope.outputs.integration-directories }}
         COVERAGE_ARGS: ${{ inputs.coverage-test-by == 'integration' && inputs.coverage-test-args || '' }}
       run: |
         script=$(tr -d '\r' < "$GITHUB_ACTION_PATH/run-test.sh")
         bash -c "$script" run-test.sh
 
     - name: End-to-End Test
-      if: ${{ inputs.end-to-end-test-script != '' && (inputs.end-to-end-test-tip-only != 'true' || steps.gate.outputs.tip != 'false') }}
+      if: >-
+        ${{
+          inputs.end-to-end-test-script != '' && (
+            inputs.end-to-end-test-label != ''
+            && (contains(github.event.pull_request.labels.*.name, inputs.end-to-end-test-label)
+              || (github.event_name == 'workflow_dispatch' && github.event.inputs.end-to-end-test == 'true'))
+            || inputs.end-to-end-test-label == ''
+            && (inputs.end-to-end-test-tip-only != 'true' || steps.gate.outputs.tip != 'false')
+          )
+        }}
       shell: bash
       env:
         SECRET_ENV: ${{ inputs.test-env }}

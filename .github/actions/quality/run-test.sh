@@ -6,11 +6,13 @@
 #   ARGS                arguments placed after `--`
 #   COVERAGE_ARGS       extra arguments for the coverage run; empty adds none
 #   CHANGED_SINCE       commit a changed-only test run diffs against, passed as vitest `--changed`; empty on a full run
+#   TEST_DIRECTORIES    newline-separated directories whose tests all run too, in a second run of the script; vitest
+#                       cannot select changed files and whole directories in one run
 #   CHANGED_FILES       newline-separated changed paths for lint; empty on a full run
 #   CHANGED_FILES_ARGS  word placed before the changed paths; empty passes bare paths
 #   SECRET_ENV          optional KEY=VALUE lines, masked and exported to this run only
 # output: `pnpm run <script> -- [<changed-files-args> <files...>] <args> [--changed <commit>] <coverage args>`;
-#         exits with its status
+#         then `pnpm run <script> -- <directories...> <args>` with TEST_DIRECTORIES; exits with the first failing status
 set -euo pipefail
 
 index=0
@@ -62,4 +64,19 @@ if [ -n "${CHANGED_FILES:-}" ]; then
   set -- ${CHANGED_FILES_ARGS:-} ${files[@]+"${files[@]}"} "$@"
 fi
 
-if [ $# -gt 0 ]; then pnpm run "$SCRIPT" -- "$@"; else pnpm run "$SCRIPT"; fi
+status=0
+if [ $# -gt 0 ]; then pnpm run "$SCRIPT" -- "$@" || status=$?; else pnpm run "$SCRIPT" || status=$?; fi
+
+if [ -n "${TEST_DIRECTORIES:-}" ]; then
+  # absolute, so they hold when a script runs vitest from another directory; Git Bash prints a native path with -W
+  root="$(pwd -W 2> /dev/null || pwd)"
+  directories=()
+  while IFS= read -r directory; do directories+=("$root/$directory/"); done <<< "$TEST_DIRECTORIES"
+  echo "running every test of the packages that a dependency change reaches"
+  # no coverage: a changed-only run measures the changed files alone, which the run above did
+  # the directories lead, or an option with an optional value at the end of the arguments would take the first one
+  # shellcheck disable=SC2086
+  pnpm run "$SCRIPT" -- "${directories[@]}" ${ARGS:-} || { code=$?; [ "$status" -ne 0 ] || status=$code; }
+fi
+
+exit "$status"

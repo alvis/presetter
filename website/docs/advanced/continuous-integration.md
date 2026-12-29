@@ -26,7 +26,7 @@ The gate comes in two forms:
 | Reusable workflow | `alvis/presetter/.github/workflows/quality.yaml@<tag>` | the gate is the whole job, with no steps of your own                          |
 | Composite action  | `alvis/presetter/.github/actions/quality@<tag>`        | you need your own steps before install or after lint, or the action's outputs |
 
-The workflow is a thin wrapper: a single job that skips draft pull requests, picks the runner, cancels superseded runs, and runs the action of its own commit. Both forms take the same settings, with three differences: `checkout` belongs to the action only, `runner` and `timeout-minutes` to the workflow only, and the workflow takes `registry-tokens` and `test-env` as secrets rather than inputs. The [action](https://github.com/alvis/presetter/blob/main/.github/actions/quality/action.yaml) and the [workflow](https://github.com/alvis/presetter/blob/main/.github/workflows/quality.yaml) describe every input.
+The workflow is a thin wrapper: a single job that skips draft pull requests, picks the runner, cancels superseded pull request runs, and runs the action of its own commit. Both forms take the same settings, with three differences: `checkout` belongs to the action only, `runner` and `timeout-minutes` to the workflow only, and the workflow takes `registry-tokens` and `test-env` as secrets rather than inputs. The [action](https://github.com/alvis/presetter/blob/main/.github/actions/quality/action.yaml) and the [workflow](https://github.com/alvis/presetter/blob/main/.github/workflows/quality.yaml) describe every input.
 
 ## Pin a Release Tag
 
@@ -67,7 +67,7 @@ jobs:
     uses: alvis/presetter/.github/workflows/quality.yaml@v10.0.0
 ```
 
-This runs the `typecheck`, `test` and `lint` package scripts, and collects coverage on the `test` run. The workflow skips draft pull requests, so list `ready_for_review` to run when a draft is promoted. A manual `workflow_dispatch` runs everything in full.
+This runs the `typecheck`, `test` and `lint` package scripts, and collects coverage on the `test` run. The workflow skips draft pull requests, so list `ready_for_review` to run when a draft is promoted. A manual `workflow_dispatch` tests what its branch changes, and everything on the default branch. Keep the `push` trigger for the default branch: it runs everything in full, and only its runs save the pnpm store that every other run restores.
 
 ## Monorepo
 
@@ -230,23 +230,65 @@ The tip's run covers the layers below it as they were when it started, so some c
 - A `pull_request` trigger limited to `branches: [main]` never starts on a tip based on another layer, while the bottom layer skips. Leave the filter out.
 - With `coverage-test-by` set to `integration` or `end-to-end`, the lower layers collect no coverage.
 
-## Changed-Only Pull Requests
+### Slow Tests on Request
+
+To run a suite only when someone asks for it, for example because it reaches a service that bills, name a label:
+
+```yaml
+with:
+  integration-test-script: test:int
+  integration-test-label: test/integration
+  end-to-end-test-script: test:e2e
+  end-to-end-test-label: test/e2e
+```
+
+The suite then runs on a pull request with that label, on any layer of a stack, whatever its `tip-only` option says. It also runs on a manual dispatch whose `integration-test` or `end-to-end-test` input is `true`. Every other run, pushes included, leaves it out. Declare those inputs, and listen for labels, in your workflow:
+
+```yaml
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review, labeled, unlabeled]
+  workflow_dispatch:
+    inputs:
+      integration-test:
+        type: boolean
+        default: false
+      end-to-end-test:
+        type: boolean
+        default: false
+```
+
+Any label change then reruns the whole gate.
+
+## Changed-Only Runs
 
 On `pull_request` events with `changed-only` on (the default), the action finds the merge bases of the checked-out merge commit with the pull request's base branch and with the stack's final target, and scopes each step:
 
-| Step              | Runs on                                                                                                |
-| ----------------- | ------------------------------------------------------------------------------------------------------ |
-| Type check        | the whole project                                                                                      |
-| Unit tests        | `--changed <merge base with the base branch>`: the pull request's own change, above the layer below it |
-| Integration tests | `--changed <merge base with the stack's final target>`: everything the stack brings to its target      |
-| End-to-end tests  | the whole suite                                                                                        |
-| Lint              | every file changed since the merge base with the base branch                                           |
+| Step              | Runs on                                                                                                               |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Type check        | the whole project                                                                                                     |
+| Unit tests        | `--changed <merge base with the base branch>`: the pull request's own change, above the layer below it                |
+| Integration tests | `--changed <merge base with the stack's final target>`: everything the stack brings to its target                     |
+| End-to-end tests  | the whole suite                                                                                                       |
+| Lint              | every file changed since the merge base with the base branch, or all after a [dependency change](#dependency-changes) |
 
 Vitest's [`--changed`](https://vitest.dev/guide/cli#changed) runs the specs that the files changed since that commit reach. For a standalone pull request both bases are the same.
 
-Every other event, including `push`, `workflow_dispatch` and `pull_request_target`, runs in full. A pull request also runs in full when:
+A `workflow_dispatch` on a branch is scoped the same way, with the default branch as its base. To run everything from a manual dispatch, pass an input of your own to `changed-only`, such as `changed-only: ${{ !inputs.full }}`. On the default branch or a tag it runs in full, as does every other event, including `push` and `pull_request_target`.
 
-- one of its changed files, deleted and renamed files included, matches a `full-run-paths` pattern (by default `pnpm-lock.yaml` and `pnpm-workspace.yaml`; `*` also crosses `/`);
+### Dependency Changes
+
+Vitest doesn't relate a changed dependency to the specs that use it. When `pnpm-lock.yaml` or `pnpm-workspace.yaml` changes, the action therefore compares the two lockfiles and also runs every unit and integration test of the packages that the change reaches: those that install a changed package, directly or through another one, and those that link to them. A change that installs nothing different, such as a wider version range, adds none. Lint then runs in full, as a dependency's types can change what it reports.
+
+These tests are a second run of the same script, with the package directories as its arguments and without coverage. Set `passWithNoTests` in your Vitest config, as the essentials preset does, or that run fails when none of the packages has a test of its kind, or fewer test files than a `--shard` in your arguments expects.
+
+Everything runs in full when the change can't be narrowed: the root package's own dependencies or Vitest changed, every package is reached, an install setting changed, or the lockfile isn't in a format the action knows. A package whose tests use another tool must declare it, or the root must: one that is only hoisted from a different package isn't followed.
+
+### Full Runs
+
+A scoped run also goes full when:
+
+- one of its changed files, deleted and renamed files included, matches a `full-run-paths` pattern (none by default; `*` also crosses `/`);
 - no merge base with its base branch is available;
 - no changed files remain after deletions.
 
@@ -313,7 +355,7 @@ A registry that accepts GitHub ID tokens should check the `repository`, `ref` an
 
 The workflow sets no `permissions`: a called workflow can only narrow what its caller grants, so it runs with whatever the calling job grants. If you set `permissions`, grant `contents: read`, `pull-requests: read` when the gate runs on `pull_request` (the [conflict gate](#conflict-gate) reads pull requests), plus `id-token: write` for OIDC registry authentication.
 
-The workflow does set `concurrency`, so a newer run cancels an older one on the same ref and you need no concurrency of your own. Its group is `<caller workflow>-quality-<ref>-<runner>-<node-version>`. That differs from a typical caller group such as `${{ github.workflow }}-${{ github.ref }}`, so the two can coexist if your workflow keeps its own; an identical group in caller and workflow would cancel the caller. Calls with different `runner` or `node-version` values, such as the legs of a matrix, don't cancel each other.
+The workflow does set `concurrency`, so a newer run of a pull request cancels an older one and you need no concurrency of your own. Its group is `<caller workflow>-quality-<ref>-<runner>-<node-version>`. On any other event the run id takes the place of the ref, so every push to a branch is checked to the end, even when another follows. That differs from a typical caller group such as `${{ github.workflow }}-${{ github.ref }}`, so the two can coexist if your workflow keeps its own; an identical group in caller and workflow would cancel the caller. Calls with different `runner` or `node-version` values, such as the legs of a matrix, don't cancel each other.
 
 The action sets no `concurrency`. Action callers add it to their own job if newer pushes should cancel older runs.
 

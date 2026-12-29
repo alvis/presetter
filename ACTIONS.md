@@ -23,7 +23,7 @@ This page is the caller's reference: what you can call, every setting, the permi
 | `alvis/presetter/.github/actions/quality@<tag>`        | composite action  | you need steps of your own before install or after lint, or the action's outputs |
 | `alvis/presetter/.github/actions/publish@<tag>`        | composite action  | you need steps of your own around the publish, such as system packages before it |
 
-Each workflow is a thin wrapper around its action. The quality workflow adds the runner, a timeout, a draft pull request skip and cancellation of superseded runs. The publish workflow adds the runner, a timeout, a release gate and a queue that never cancels a running publish.
+Each workflow is a thin wrapper around its action. The quality workflow adds the runner, a timeout, a draft pull request skip and cancellation of superseded pull request runs. The publish workflow adds the runner, a timeout, a release gate and a queue that never cancels a running publish.
 
 Presetter's own [`release.yaml`](.github/workflows/release.yaml) and [`preview.yaml`](.github/workflows/preview.yaml) accept `workflow_call` from any repository as well, with `publish.yaml`'s runner and registry inputs; see [Presetter's Own Workflows](#-presetters-own-workflows).
 
@@ -43,36 +43,38 @@ The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node
 
 ### Quality Inputs
 
-| Input                       | Type    | Default                                 | What it does                                                                                          |
-| --------------------------- | ------- | --------------------------------------- | ----------------------------------------------------------------------------------------------------- |
-| `runner`                    | string  | `ubuntu-latest`                         | runner label, or a JSON `runs-on` value such as `{"group":"small"}`                                   |
-| `timeout-minutes`           | number  | `30`                                    | minutes the job may run                                                                               |
-| `node-version`              | string  | `lts`                                   | pnpm runtime selector, such as `lts` or `24`                                                          |
-| `registries`                | string  | `''`                                    | registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>] [oidc=off]` |
-| `registry-oidc-path`        | string  | `''`                                    | path on each registry that trades a GitHub OIDC token for a token, such as `/-/oidc/token`            |
-| `registry-oidc-audience`    | string  | `{origin}`                              | audience of the GitHub OIDC token; `{origin}` and `{host}` are filled in per registry                 |
-| `install-args`              | string  | `''`                                    | extra `pnpm install` arguments                                                                        |
-| `conflict-gate`             | boolean | `true`                                  | refuse a pull request when it or any layer of its stack conflicts with its base                       |
-| `stack-stop-branches`       | string  | `''`                                    | long-lived branches, one per line, where the stack walk stops besides the default branch              |
-| `changed-only`              | boolean | `true`                                  | on pull requests, test and lint only what changed                                                     |
-| `full-run-paths`            | string  | `pnpm-lock.yaml`, `pnpm-workspace.yaml` | patterns, one per line, whose change forces a full run                                                |
-| `cache-paths`               | string  | `''`                                    | incremental tool caches, such as `.eslintcache`, one per line; never saved on `pull_request_target`   |
-| `typecheck-script`          | string  | `typecheck`                             | package script for type checking                                                                      |
-| `typecheck-args`            | string  | `''`                                    | arguments after `--`                                                                                  |
-| `unit-test-script`          | string  | `test`                                  | package script for unit tests                                                                         |
-| `unit-test-args`            | string  | `''`                                    | arguments after `--`                                                                                  |
-| `integration-test-script`   | string  | `''`                                    | package script for integration tests, such as `test:int`                                              |
-| `integration-test-args`     | string  | `''`                                    | arguments after `--`                                                                                  |
-| `integration-test-tip-only` | boolean | `true`                                  | in a stack, run integration tests only on its tip; `conflict-gate: false` runs them on every layer    |
-| `end-to-end-test-script`    | string  | `''`                                    | package script for end-to-end tests, such as `test:e2e`                                               |
-| `end-to-end-test-args`      | string  | `''`                                    | arguments after `--`                                                                                  |
-| `end-to-end-test-tip-only`  | boolean | `true`                                  | in a stack, run end-to-end tests only on its tip; `conflict-gate: false` runs them on every layer     |
-| `coverage-test-by`          | string  | `unit`                                  | `unit`, `integration` or `end-to-end`: the run that also collects coverage                            |
-| `coverage-test-args`        | string  | `--coverage`                            | arguments added to that run                                                                           |
-| `lint-test-script`          | string  | `lint`                                  | package script for linting                                                                            |
-| `lint-test-args`            | string  | `''`                                    | arguments after `--`                                                                                  |
-| `lint-changed-files-args`   | string  | `''`                                    | word placed before the changed paths on the lint run                                                  |
-| `fail-on-lint-changes`      | boolean | `true`                                  | fail when lint rewrites tracked files                                                                 |
+| Input                       | Type    | Default         | What it does                                                                                          |
+| --------------------------- | ------- | --------------- | ----------------------------------------------------------------------------------------------------- |
+| `runner`                    | string  | `ubuntu-latest` | runner label, or a JSON `runs-on` value such as `{"group":"small"}`                                   |
+| `timeout-minutes`           | number  | `30`            | minutes the job may run                                                                               |
+| `node-version`              | string  | `lts`           | pnpm runtime selector, such as `lts` or `24`                                                          |
+| `registries`                | string  | `''`            | registries to authenticate, one per line as `<origin> [oidc-path=<path>] [audience=<aud>] [oidc=off]` |
+| `registry-oidc-path`        | string  | `''`            | path on each registry that trades a GitHub OIDC token for a token, such as `/-/oidc/token`            |
+| `registry-oidc-audience`    | string  | `{origin}`      | audience of the GitHub OIDC token; `{origin}` and `{host}` are filled in per registry                 |
+| `install-args`              | string  | `''`            | extra `pnpm install` arguments                                                                        |
+| `conflict-gate`             | boolean | `true`          | refuse a pull request when it or any layer of its stack conflicts with its base                       |
+| `stack-stop-branches`       | string  | `''`            | long-lived branches, one per line, where the stack walk stops besides the default branch              |
+| `changed-only`              | boolean | `true`          | on pull requests and manual runs of a branch, test and lint only what changed                         |
+| `full-run-paths`            | string  | `''`            | patterns, one per line, whose change forces a full run                                                |
+| `cache-paths`               | string  | `''`            | incremental tool caches, such as `.eslintcache`, one per line; never saved on `pull_request_target`   |
+| `typecheck-script`          | string  | `typecheck`     | package script for type checking                                                                      |
+| `typecheck-args`            | string  | `''`            | arguments after `--`                                                                                  |
+| `unit-test-script`          | string  | `test`          | package script for unit tests                                                                         |
+| `unit-test-args`            | string  | `''`            | arguments after `--`                                                                                  |
+| `integration-test-script`   | string  | `''`            | package script for integration tests, such as `test:int`                                              |
+| `integration-test-args`     | string  | `''`            | arguments after `--`                                                                                  |
+| `integration-test-label`    | string  | `''`            | run integration tests only on a pull request with this label, or a manual run that asks for them      |
+| `integration-test-tip-only` | boolean | `true`          | in a stack, run integration tests only on its tip; `conflict-gate: false` runs them on every layer    |
+| `end-to-end-test-script`    | string  | `''`            | package script for end-to-end tests, such as `test:e2e`                                               |
+| `end-to-end-test-args`      | string  | `''`            | arguments after `--`                                                                                  |
+| `end-to-end-test-label`     | string  | `''`            | run end-to-end tests only on a pull request with this label, or a manual run that asks for them       |
+| `end-to-end-test-tip-only`  | boolean | `true`          | in a stack, run end-to-end tests only on its tip; `conflict-gate: false` runs them on every layer     |
+| `coverage-test-by`          | string  | `unit`          | `unit`, `integration` or `end-to-end`: the run that also collects coverage                            |
+| `coverage-test-args`        | string  | `--coverage`    | arguments added to that run                                                                           |
+| `lint-test-script`          | string  | `lint`          | package script for linting                                                                            |
+| `lint-test-args`            | string  | `''`            | arguments after `--`                                                                                  |
+| `lint-changed-files-args`   | string  | `''`            | word placed before the changed paths on the lint run                                                  |
+| `fail-on-lint-changes`      | boolean | `true`          | fail when lint rewrites tracked files                                                                 |
 
 Workflow inputs reject `null`, so pass `''` to skip a script or the coverage run. `runner`, `node-version` and `registry-oidc-audience` take their defaults for `''`, so a workflow of your own can pass its inputs straight through; on any other input, `''` means none.
 
@@ -430,7 +432,7 @@ Neither workflow sets `permissions`: a called workflow can only narrow what its 
 | `publish.yaml`, `preview` to `github-release`           | `contents: write`                                                                              |
 | `publish.yaml`, `preview` to `registry`, or `republish` | `contents: read`, plus `id-token: write` for OIDC                                              |
 
-Add `packages: write` to publish to GitHub Packages. Both workflows set their own concurrency: the quality job cancels superseded runs, and the publish job queues runs on one ref and never cancels one in progress. A workflow-level `concurrency` with `cancel-in-progress: true` in your caller still cancels a whole run, so leave it off for publishing.
+Add `packages: write` to publish to GitHub Packages. Both workflows set their own concurrency: the quality job cancels superseded pull request runs, and the publish job queues runs on one ref and never cancels one in progress. A workflow-level `concurrency` with `cancel-in-progress: true` in your caller still cancels a whole run, so leave it off for publishing.
 
 ## 🧩 Composite Actions
 

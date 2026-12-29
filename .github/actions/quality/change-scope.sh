@@ -1,17 +1,22 @@
 #!/usr/bin/env bash
-# finds what a changed-only pull request run is scoped to
+# finds what a changed-only run of a pull request, or of a manual dispatch on a branch, is scoped to
 #
 # input (env):
-#   CHANGED_ONLY    true on a pull_request run with changed-only on; anything else runs in full
+#   CHANGED_ONLY    true on a run that changed-only scopes; anything else runs in full
 #   EVENT           event name, for the full-run notice
-#   BASE_REF        the pull request's base branch; for a stacked pull request, the layer below
+#   BASE_REF        the pull request's base branch; for a stacked pull request, the layer below; on a manual dispatch,
+#                   the default branch
 #   TARGET_REF      the branch the stack finally merges into; empty means BASE_REF
 #   FULL_RUN_PATHS  patterns, one per line, whose change forces a full run
-#   GITHUB_OUTPUT   set by the runner
+#   GITHUB_ACTION_PATH, GITHUB_OUTPUT  set by the runner
 # output ($GITHUB_OUTPUT), all empty on a full run:
-#   unit-base         merge base with origin/<BASE_REF>, for unit tests and lint
-#   integration-base  merge base with origin/<TARGET_REF>, for integration tests; empty runs them in full
-#   changed-files     paths changed since unit-base, one per line, for lint; deleted paths are left out
+#   unit-base                merge base with origin/<BASE_REF>, for unit tests and lint
+#   unit-directories         packages, one per line, that a dependency change since unit-base reaches, whose unit tests
+#                            all run
+#   integration-base         merge base with origin/<TARGET_REF>, for integration tests; empty runs them in full
+#   integration-directories  as unit-directories, since integration-base, for integration tests
+#   changed-files            paths changed since unit-base, one per line, for lint; deleted paths are left out; empty,
+#                            so lint runs in full, when unit-directories is not
 set -euo pipefail
 
 # the reason may hold a file name, so strip control characters before it reaches the log
@@ -21,7 +26,7 @@ full() {
   exit 0
 }
 
-# pushes and manual dispatches have no base to diff against, so they run in full
+# pushes have no base to diff against, so they run in full
 [ "${CHANGED_ONLY:-}" = true ] || full "${EVENT:-unknown} event"
 [ -n "${BASE_REF:-}" ] || full "no base branch"
 TARGET_REF="${TARGET_REF:-$BASE_REF}"
@@ -79,6 +84,21 @@ full_run_hit() {
   return 1
 }
 
+# read the packages that a dependency change since a commit reaches into $directories; on failure $reason says why the
+# change cannot be scoped; vitest follows imports, so it never relates a changed dependency to a test by itself
+dependents_since() {
+  local file
+  directories=""
+  for file in ${all_files[@]+"${all_files[@]}"}; do
+    case "$file" in pnpm-lock.yaml | pnpm-workspace.yaml)
+      directories=$(node "$GITHUB_ACTION_PATH/dependency-scope.mjs" "$1" 2> "$list") && return
+      reason="$(cat "$list")"
+      return 1
+      ;;
+    esac
+  done
+}
+
 unit_base=$(merge_base "$BASE_REF") || full "no merge base with $BASE_REF ($no_base_hint?)"
 changed_since "$unit_base" || full "git diff failed"
 # one path per line cannot carry a newline, so scoping is unsafe
@@ -88,10 +108,13 @@ done
 # before the empty check, so deleting a full-run path names that path
 hit=$(full_run_hit) && full "$hit"
 [ ${#files[@]} -gt 0 ] || full "no changed files remain"
+dependents_since "$unit_base" || full "$reason"
+unit_directories="$directories"
 lint_files=("${files[@]}")
 
 # integration tests cover what the whole stack brings to its target, so their scope reaches below this layer
 integration_base="$unit_base"
+integration_directories="$unit_directories"
 if [ "$TARGET_REF" != "$BASE_REF" ]; then
   if ! integration_base=$(merge_base "$TARGET_REF"); then
     integration_base=""
@@ -102,16 +125,35 @@ if [ "$TARGET_REF" != "$BASE_REF" ]; then
   elif hit=$(full_run_hit); then
     integration_base=""
     notice "integration tests run in full" "$hit"
+  elif ! dependents_since "$integration_base"; then
+    integration_base=""
+    notice "integration tests run in full" "$reason"
+  else
+    integration_directories="$directories"
   fi
+  [ -n "$integration_base" ] || integration_directories=""
 fi
 
-echo "unit tests and lint scoped to ${#lint_files[@]} changed file(s) since $unit_base ($BASE_REF)"
+# a dependency's types feed type-aware rules in files that did not change, so lint runs in full with it
+if [ -n "$unit_directories" ]; then
+  lint_files=()
+  echo "unit tests scoped to changes since $unit_base ($BASE_REF), and to the packages a dependency change reaches:"
+  printf '%s\n' "$unit_directories"
+else
+  echo "unit tests and lint scoped to ${#lint_files[@]} changed file(s) since $unit_base ($BASE_REF)"
+fi
 if [ -n "$integration_base" ]; then echo "integration tests scoped to changes since $integration_base ($TARGET_REF)"; fi
 {
   echo "unit-base=$unit_base"
   echo "integration-base=$integration_base"
   delimiter="ghadelim_$(openssl rand -hex 16 2> /dev/null || echo "$RANDOM$RANDOM$$")"
-  echo "changed-files<<$delimiter"
-  printf '%s\n' "${lint_files[@]}"
-  echo "$delimiter"
+  # lines <name> [<line>...]: a value of one line per argument
+  lines() {
+    echo "$1<<$delimiter"
+    if [ $# -gt 1 ]; then printf '%s\n' "${@:2}"; fi
+    echo "$delimiter"
+  }
+  lines unit-directories ${unit_directories:+"$unit_directories"}
+  lines integration-directories ${integration_directories:+"$integration_directories"}
+  lines changed-files ${lint_files[@]+"${lint_files[@]}"}
 } >> "$GITHUB_OUTPUT"
