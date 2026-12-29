@@ -75,15 +75,8 @@ function expandPlaceholderArgs(
   // example: ['{@:--verbose', '--output', 'file}'] becomes "--verbose --output file"
   const relevantParts = rawArgs.slice(startIndex, closingIndex + 1);
   const defaultArgsString = relevantParts
-    .map((part, index) => {
-      if (index === 0) {
-        // first part: extract content after {@: prefix
-        return part.replace(/^{@:?/, '');
-      }
-
-      // subsequent parts: use as-is (they're continuation of the placeholder)
-      return part;
-    })
+    // only the first part carries the {@: prefix, the rest continue the placeholder
+    .map((part, index) => (index === 0 ? part.replace(/^{@:?/, '') : part))
     .join(' ') // rejoin with spaces
     .replace('}', '') // remove trailing }
     .trim();

@@ -7,29 +7,28 @@ import { startScript } from '#script';
 import type { ScriptProcess } from '#script';
 
 vi.mock('#script', () => ({
-  startScript: vi.fn(
-    ({ command }: { command: string }): ScriptProcess =>
-      // NOTE: the script runs once presetter is waiting for it, so a signal it raises reaches its shell
-      Object.assign(
-        Promise.resolve().then(() => {
-          if (command === 'erroneous command') {
-            throw new Error('mock task failed');
-          }
+  startScript: vi.fn(({ command }: { command: string }): ScriptProcess =>
+    // NOTE: the script runs once presetter is waiting for it, so a signal it raises reaches its shell
+    Object.assign(
+      Promise.resolve().then(() => {
+        if (command === 'erroneous command') {
+          throw new Error('mock task failed');
+        }
 
-          // NOTE: a script receiving SIGINT, winding down and exiting with 130
-          if (command === 'interrupted command') {
-            process.emit('SIGINT');
+        // NOTE: a script receiving SIGINT, winding down and exiting with 130
+        if (command === 'interrupted command') {
+          process.emit('SIGINT');
 
-            throw createInterruption();
-          }
+          throw createInterruption();
+        }
 
-          // NOTE: a script receiving SIGHUP and exiting normally
-          if (command === 'hung up command') {
-            process.emit('SIGHUP');
-          }
-        }),
-        { kill: vi.fn(() => true) },
-      ),
+        // NOTE: a script receiving SIGHUP and exiting normally
+        if (command === 'hung up command') {
+          process.emit('SIGHUP');
+        }
+      }),
+      { kill: vi.fn(() => true) },
+    ),
   ),
 }));
 

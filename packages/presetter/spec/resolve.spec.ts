@@ -10,16 +10,14 @@ import type { ProjectContext } from '@presetter/types';
 const { configTs } = vi.hoisted(() => ({ configTs: { foo: () => 'bar' } }));
 
 vi.mock('#context', () => ({
-  resolveProjectContext: vi.fn(
-    async (): Promise<ProjectContext> => ({
-      isRepoRoot: false,
-      relativeProjectRoot: '.',
-      relativeRepoRoot: '.',
-      repoRoot: resolvePath('/path/to/project'),
-      projectRoot: resolvePath('/path/to/project'),
-      packageJson: {},
-    }),
-  ),
+  resolveProjectContext: vi.fn(async (): Promise<ProjectContext> => ({
+    isRepoRoot: false,
+    relativeProjectRoot: '.',
+    relativeRepoRoot: '.',
+    repoRoot: resolvePath('/path/to/project'),
+    projectRoot: resolvePath('/path/to/project'),
+    packageJson: {},
+  })),
 }));
 
 vi.mock('#preset', async (importActual) => {

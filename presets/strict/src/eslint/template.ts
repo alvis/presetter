@@ -89,6 +89,7 @@ export default asset<{ default: Linter.Config[] }>((current, context) => {
           'unicorn/no-undeclared-class-members': 'off', // TypeScript owns class member declarations
           'unicorn/no-optional-chaining-on-undeclared-variable': 'off', // core no-undef is off for TypeScript's ambient declarations
           'unicorn/prefer-regexp-test': 'off', // @typescript-eslint/prefer-regexp-exec and sonarjs/prefer-regexp-exec own match conversions
+          'unicorn/prefer-regexp-exec': 'off', // @typescript-eslint/prefer-regexp-exec and sonarjs/prefer-regexp-exec own this conversion
           'unicorn/prefer-reflect-apply': 'off', // core prefer-spread owns Function#apply conversions
           'unicorn/no-magic-array-flat-depth': 'off', // @typescript-eslint/no-magic-numbers owns numeric exceptions, including depth 2 and tests
           'unicorn/switch-case-braces': 'off', // core no-case-declarations owns lexical declarations in switch cases

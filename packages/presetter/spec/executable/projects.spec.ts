@@ -42,15 +42,13 @@ vi.mock(
             ? [...(patterns as readonly string[])]
             : [patterns as string];
 
-          if (list.length === 1 && list[0] === '**/package.json') {
-            return FIXTURE_PATHS;
-          }
-
-          // NOTE: every fixture pattern resolves to an exact path, so matching reduces to
-          // an exact-string lookup, deduped the way globby returns unique results
-          return [...new Set(list)].filter((pattern) =>
-            FIXTURE_PATHS.includes(pattern),
-          );
+          // NOTE: every other fixture pattern resolves to an exact path, so matching reduces
+          // to an exact-string lookup, deduped the way globby returns unique results
+          return list.length === 1 && list[0] === '**/package.json'
+            ? FIXTURE_PATHS
+            : [...new Set(list)].filter((pattern) =>
+                FIXTURE_PATHS.includes(pattern),
+              );
         },
       ),
     }) satisfies Partial<typeof import('globby')>,
