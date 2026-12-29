@@ -1,0 +1,126 @@
+WEBVTT
+
+00:00:00.310 --> 00:00:01.600
+Okay, be honest.
+
+00:00:01.630 --> 00:00:04.380
+How many times have you set up
+the same TypeScript project?
+
+00:00:04.410 --> 00:00:07.040
+ESLint, Vitest, TypeScript, Git hooks.
+
+00:00:07.070 --> 00:00:09.120
+That's your whole afternoon, gone.
+
+00:00:09.150 --> 00:00:11.240
+So you copy the configs from your last repo,
+
+00:00:11.270 --> 00:00:13.880
+and the second you do that,
+they start to drift.
+
+00:00:13.910 --> 00:00:16.380
+This is Presetter,
+and it fixes all of that.
+
+00:00:16.410 --> 00:00:18.940
+Your entire setup becomes a package,
+a preset.
+
+00:00:18.970 --> 00:00:20.820
+There are 13 official ones:
+
+00:00:20.850 --> 00:00:24.860
+ESM, Node, React, Next, Strict,
+and they stack.
+
+00:00:24.890 --> 00:00:26.480
+Watch this. One command.
+
+00:00:26.510 --> 00:00:28.380
+It installs the stack, adds your scripts,
+
+00:00:28.410 --> 00:00:30.480
+and generates every single config file.
+
+00:00:30.510 --> 00:00:32.820
+Eleven files,
+and you wrote none of them,
+
+00:00:32.850 --> 00:00:34.500
+and these are not baby defaults.
+
+00:00:34.530 --> 00:00:37.260
+This stack turns on over 600 lint rules.
+
+00:00:37.290 --> 00:00:38.360
+It fixes what it can,
+
+00:00:38.390 --> 00:00:40.060
+and if you hard-code a password,
+
+00:00:40.190 --> 00:00:41.460
+nope, not happening.
+
+00:00:41.490 --> 00:00:43.220
+The scripts come from the preset too.
+
+00:00:43.250 --> 00:00:45.200
+One build command runs nine tasks,
+
+00:00:45.230 --> 00:00:46.760
+and you didn't write a single one.
+
+00:00:46.790 --> 00:00:48.060
+And this is the best part.
+
+00:00:48.090 --> 00:00:49.380
+None of it clutters your repo.
+
+00:00:49.410 --> 00:00:51.320
+The generated files stay out of Git.
+
+00:00:51.350 --> 00:00:54.220
+The only thing you maintain is this,
+one file.
+
+00:00:54.250 --> 00:00:55.980
+Don't like a default? Override it.
+
+00:00:56.010 --> 00:00:57.540
+One value, in plain sight.
+
+00:00:57.570 --> 00:00:59.360
+Everything else
+still comes from the preset.
+
+00:00:59.390 --> 00:01:01.180
+Or go further and write your own.
+
+00:01:01.210 --> 00:01:02.680
+Put your team's rules in a preset,
+
+00:01:02.710 --> 00:01:05.540
+publish it to npm,
+and every repo can extend it.
+
+00:01:05.570 --> 00:01:07.960
+So when your standards change,
+you change them once.
+
+00:01:07.990 --> 00:01:09.610
+Bump the version, run bootstrap,
+
+00:01:09.610 --> 00:01:12.200
+and boom, every package
+regenerates to match.
+
+00:01:12.230 --> 00:01:12.820
+That's it.
+
+00:01:12.850 --> 00:01:13.860
+Write your setup once,
+
+00:01:13.890 --> 00:01:16.020
+and stop haunting your configs.

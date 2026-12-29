@@ -1,3 +1,4 @@
+import useBaseUrl from '@docusaurus/useBaseUrl';
 import useIsBrowser from '@docusaurus/useIsBrowser';
 
 import clsx from 'clsx';
@@ -48,10 +49,10 @@ const AFTER_ROWS = [
   { path: 'generated config files', note: 'Output files can stay out of Git' },
 ];
 
-const EXPLAINER_VIDEO = {
-  src: 'https://github.com/user-attachments/assets/67375ea6-baa6-4363-803c-e2757ae02766',
-  poster:
-    'https://github.com/user-attachments/assets/d7942d49-9236-40b6-9c61-e9aea6df145a',
+const DEMO_VIDEO = {
+  src: 'https://github.com/user-attachments/assets/7b99e737-8759-42c7-9085-285d94ef4cfd',
+  poster: '/images/product-demo-poster.jpg',
+  captions: '/captions/product-demo.en.vtt',
 };
 
 /**
@@ -164,14 +165,16 @@ function DriftComparison(): ReactNode {
 }
 
 /**
- * shows the explainer poster with a play button, switching to native controls once playback starts
- * @returns the explainer video frame
+ * shows the product demo poster with a play button, switching to native controls once playback starts
+ * @returns the product demo video frame
  */
-function ExplainerVideo(): ReactNode {
+function DemoVideo(): ReactNode {
   const videoRef = useRef<HTMLVideoElement>(null);
   const isBrowser = useIsBrowser();
+  const poster = useBaseUrl(DEMO_VIDEO.poster);
+  const captions = useBaseUrl(DEMO_VIDEO.captions);
   const [started, setStarted] = useState(false);
-  // NOTE: native controls stay off until playback so the poster's caption is not covered by the control bar,
+  // NOTE: native controls stay off until playback so the poster artwork is not covered by the control bar,
   // but the server-rendered markup keeps them so the video still plays without javascript
   const showPlayButton = isBrowser && !started;
 
@@ -194,17 +197,18 @@ function ExplainerVideo(): ReactNode {
         controls={!showPlayButton}
         height={720}
         playsInline
-        poster={EXPLAINER_VIDEO.poster}
+        poster={poster}
         preload="none"
         ref={videoRef}
-        src={EXPLAINER_VIDEO.src}
-        title="Presetter explainer: follow one config from start to finish"
+        src={DEMO_VIDEO.src}
+        title="Presetter product demo: write your setup once"
         width={1280}>
-        <a href={EXPLAINER_VIDEO.src}>Watch the Presetter explainer</a>
+        <track kind="captions" label="English" src={captions} srcLang="en" />
+        <a href={DEMO_VIDEO.src}>Watch the Presetter product demo</a>
       </video>
       {showPlayButton ? (
         <button
-          aria-label="Play the 90-second explainer"
+          aria-label="Play the 82-second product demo"
           className={styles.play}
           type="button"
           onClick={play}>
@@ -216,7 +220,7 @@ function ExplainerVideo(): ReactNode {
 }
 
 /**
- * renders chapter 01, the config-drift problem and the explainer video
+ * renders chapter 01, the config-drift problem and the product demo video
  * @returns the drift section element
  */
 export default function DriftSection(): ReactNode {
@@ -243,19 +247,17 @@ export default function DriftSection(): ReactNode {
 
         <DriftComparison />
 
-        <div className={styles.explainer} data-reveal="block">
+        <div className={styles.demo} data-reveal="block">
           <div>
-            <p className={section.eyebrow}>90-second explainer</p>
-            <h3 className={styles.explainerTitle}>
-              Follow one config from start to finish.
-            </h3>
-            <p className={styles.explainerText}>
+            <p className={section.eyebrow}>82-second product demo</p>
+            <h3 className={styles.demoTitle}>Write your setup once.</h3>
+            <p className={styles.demoText}>
               Compose presets in one small file, generate the configs your tools
               expect, override a value in plain sight, and update by bumping the
               preset and running bootstrap again.
             </p>
           </div>
-          <ExplainerVideo />
+          <DemoVideo />
         </div>
       </div>
     </section>
