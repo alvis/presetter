@@ -282,7 +282,7 @@ Vitest doesn't relate a changed dependency to the specs that use it. When `pnpm-
 
 These tests are a second run of the same script, with the package directories as its arguments and without coverage. Set `passWithNoTests` in your Vitest config, as the essentials preset does, or that run fails when none of the packages has a test of its kind, or fewer test files than a `--shard` in your arguments expects.
 
-Everything runs in full when the change can't be narrowed: the root package's own dependencies or Vitest changed, every package is reached, an install setting changed, or the lockfile isn't in a format the action knows. A package whose tests use another tool must declare it, or the root must: one that is only hoisted from a different package isn't followed.
+Everything runs in full when the change can't be narrowed: the root package's own dependencies or Vitest changed, every package is reached, an install setting changed, or the lockfile records config dependencies or isn't in a format the action knows. A package whose tests use another tool must declare it, or the root must: one that is only hoisted from a different package isn't followed.
 
 ### Full Runs
 
@@ -313,7 +313,7 @@ pnpm run <script> -- [<lint-changed-files-args> <changed files...>] <args>
 
 Your scripts must handle that call:
 
-- **Drop a duplicated leading `--`.** The `--` keeps the arguments apart from the package manager's own flags, but pnpm 11 also forwards it to the script: under pnpm 11.6, `pnpm run test -- --changed <commit>` with `"test": "vitest run"` runs `vitest run -- --changed <commit>`. Vitest treats everything after that `--` as non-options, so it ignores `--changed` and the coverage arguments and silently runs the whole suite. Presetter's `run` drops one leading `--`, so a Presetter script such as `"test": "run test --"` reaches vitest as `vitest … --changed <commit>`; other scripts need a runner that does the same.
+- **Drop a duplicated leading `--`.** The `--` keeps the arguments apart from the package manager's own flags, but pnpm 11 and 12 also forward it to the script: under both, `pnpm run test -- --changed <commit>` with `"test": "vitest run"` runs `vitest run -- --changed <commit>`. Vitest treats everything after that `--` as non-options, so it ignores `--changed` and the coverage arguments and silently runs the whole suite. Presetter's `run` drops one leading `--`, so a Presetter script such as `"test": "run test --"` reaches vitest as `vitest … --changed <commit>`; other scripts need a runner that does the same.
 - **Run vitest.** The changed-only test runs rely on vitest's `--changed` and `--coverage.changed`. A test script for another runner should set `changed-only: false`.
 - **Pass when nothing is affected.** A pull request that reaches no spec, such as a docs-only change, leaves vitest's `--changed` with no test to run, which fails unless vitest runs with `--passWithNoTests`, as Presetter's `test` script does.
 - **Lint any file type.** Lint receives every changed file, including YAML, JSON and Markdown. Run Prettier with `--ignore-unknown` and ESLint with `--no-warn-ignored`, as Presetter's essentials preset does.

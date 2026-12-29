@@ -3,9 +3,9 @@
 # does not list, so a registry-tokens token for a publish target is used without the caller listing that registry,
 # which would also hand its token to the install step and every dependency lifecycle script it runs
 #
-# npmjs lines carry oidc=off: pnpm 11 does npm trusted publishing itself, so registry-auth.sh's own OIDC attempt there
-# only adds an ID-token fetch and a whoami probe that npmjs rejects; the token stays the fallback for a package's first
-# publish, which trusted publishing cannot do
+# npmjs lines carry oidc=off: pnpm 11 and 12 do npm trusted publishing themselves, so registry-auth.sh's own OIDC
+# attempt there only adds an ID-token fetch and a whoami probe that npmjs rejects; the token stays the fallback for a
+# package's first publish, which trusted publishing cannot do
 # a github-release preview publishes to no registry, so it prints nothing; a republish never takes npmjs (republish.sh
 # refuses it), so npmjs is left out there
 #

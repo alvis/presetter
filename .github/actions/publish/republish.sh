@@ -4,17 +4,17 @@
 # published yet), then publishes it again
 #
 # refuses the whole run, before unpublishing anything, when any source names registry.npmjs.org for any package (the
-# forced input, publishConfig.registry, the package's scope line, registry=, or the resolved registry; see
-# registry.sh --sources), over https or http alike: npmjs never lets a version be reused after an unpublish, so the
-# package would be lost, and a scope line wins over --registry in both pnpm and npm-registry-fetch, so a stray one would
-# send the unpublish there. A scoped package's calls also pass `--config.@<scope>:registry=<registry>`, which pnpm 11
-# takes over any npmrc scope line; pnpm 12 rejects the bare `--@<scope>:registry=` form as an unknown argument but
-# accepts this one. Packages run one after another and a failure does not stop the rest; the step fails at the end
+# forced input, publishConfig.registry, the package's scope line, registry=, or the resolved registry; see registry.sh
+# --sources), over https or http alike: npmjs never lets a version be reused after an unpublish, so the package would be
+# lost, and a scope line wins over --registry in both pnpm and npm-registry-fetch, so a stray one would send the
+# unpublish there. A scoped package's calls also pass `--config.@<scope>:registry=<registry>`, which pnpm 11 and 12 take
+# over any npmrc scope line; pnpm 12 rejects the bare `--@<scope>:registry=` form as an unknown argument. Packages run
+# one after another and a failure does not stop the rest; the step fails at the end
 #
-# NOTE: auth comes from the shared registry-auth.sh the Publish step sources: on a registry without npm's OIDC
-# exchange, pnpm 11's trusted-publishing attempt fails as an AuthTokenError and the registry-tokens token is kept. In
-# pnpm 11.6.0 a raw network error while fetching the GitHub ID token is not caught that way and fails the publish;
-# rerun the job
+# NOTE: auth comes from the shared registry-auth.sh the Publish step sources: on a registry without npm's OIDC exchange,
+# pnpm's trusted-publishing attempt fails as an AuthTokenError and the registry-tokens token is kept. In pnpm 11.6.0 and
+# 12.31.0 a raw network error while fetching the GitHub ID token is not caught that way and fails the publish; rerun the
+# job
 #
 # input (env):
 #   GITHUB_ACTION_PATH

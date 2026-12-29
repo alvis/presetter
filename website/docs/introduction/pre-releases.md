@@ -20,12 +20,12 @@ A pre-release carries its tag's version, and each tarball is named after it: pac
 
 Each preview build is a [GitHub prerelease](https://github.com/alvis/presetter/releases) with one tarball per package:
 
-| Item | Shape |
-| --- | --- |
-| Version | `<next version>-<phase>-<commit date>-<sha>` |
-| Tag | `v<version>` |
-| Asset | package name without `@`, `/` replaced by `-`, then `-<phase>-<commit date>-<sha>.tgz` |
-| Asset URL | `https://github.com/alvis/presetter/releases/download/<tag>/<asset>` |
+| Item      | Shape                                                                                  |
+| --------- | -------------------------------------------------------------------------------------- |
+| Version   | `<next version>-<phase>-<commit date>-<sha>`                                           |
+| Tag       | `v<version>`                                                                           |
+| Asset     | package name without `@`, `/` replaced by `-`, then `-<phase>-<commit date>-<sha>.tgz` |
+| Asset URL | `https://github.com/alvis/presetter/releases/download/<tag>/<asset>`                   |
 
 A build made without a phase leaves `-<phase>` out of both the version and the asset name. The release notes list the URL of every tarball.
 
@@ -98,7 +98,7 @@ To upgrade, run the same `bun add -d` with the new tag, date and SHA.
 
 pnpm also installs the tarballs by URL, but it needs two things that npm and Bun do not:
 
-- **`blockExoticSubdeps: false`**: pnpm 11 rejects URL specifiers in transitive dependencies (`ERR_PNPM_EXOTIC_SUBDEP`), and every tarball reaches its siblings through URLs.
+- **`blockExoticSubdeps: false`**: pnpm 11 and 12 reject URL specifiers in transitive dependencies (`ERR_PNPM_EXOTIC_SUBDEP`), and every tarball reaches its siblings through URLs.
 - **Peers listed directly**: pnpm does not install a peer that is declared by URL. Add every `@presetter/*` package your presets peer on, for example `@presetter/preset-essentials` for `@presetter/preset-esm`. `pnpm peers check` reports any you miss.
 
 ```yaml title="pnpm-workspace.yaml"

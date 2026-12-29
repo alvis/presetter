@@ -9,10 +9,10 @@
 # prunes every published prerelease up to it, dated preview or not, keeping their tags, and releases/next is deleted
 # only while it still carries this version, as it may already hold the next Release PR
 #
-# NOTE: auth comes from the shared registry-auth.sh the Publish step sources. On npmjs pnpm 11 tries trusted publishing
-# (OIDC) first and keeps the registry-tokens token for a package's first publish, which trusted publishing cannot do.
-# In pnpm 11.6.0 a raw network error while fetching the GitHub ID token is not caught as an AuthTokenError, so it fails
-# the publish instead of falling back to the token; rerun the job
+# NOTE: auth comes from the shared registry-auth.sh the Publish step sources. On npmjs pnpm 11 and 12 try trusted
+# publishing (OIDC) first and keep the registry-tokens token for a package's first publish, which trusted publishing
+# cannot do. In pnpm 11.6.0 and 12.31.0 a raw network error while fetching the GitHub ID token is not caught as an
+# AuthTokenError, so it fails the publish instead of falling back to the token; rerun the job
 #
 # the checkout keeps no credentials (persist-credentials: false), so every git command that reaches origin carries the
 # token in a one-off header that lives only in that command's environment, with the caller's git hooks off, and pnpm,
