@@ -148,7 +148,7 @@
   color: rgb(var(--home-warn-ink));
 }
 
-.explainer {
+.demo {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   align-items: center;
@@ -156,7 +156,7 @@
   margin-top: 56px;
 }
 
-.explainerTitle {
+.demoTitle {
   margin: 0 0 14px;
   color: rgb(var(--home-ink));
   font-family: var(--home-font-display);
@@ -166,7 +166,7 @@
   letter-spacing: -0.03em;
 }
 
-.explainerText {
+.demoText {
   max-width: none;
   margin: 0;
   color: rgb(var(--home-text));

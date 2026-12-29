@@ -29,7 +29,7 @@ Every repo starts clean. Then the same `eslint`, `vitest`, `typescript`, build, 
 
 Presetter moves that intent into `presetter.config.ts`: compose official presets for the shared baseline, keep local overrides visible, and regenerate the config files your toolchain still expects.
 
-[![Watch the Presetter product demo: stop haunting your configs](https://github.com/user-attachments/assets/a5b05247-c814-4fcf-b92e-9e8ffcdcd52f)](https://github.com/user-attachments/assets/45376166-d2c6-420a-a6d4-8dfc309644e9)
+[![Watch the Presetter product demo: stop haunting your configs](assets/product-demo.jpg)](https://github.com/user-attachments/assets/PENDING_VIDEO_ID)
 
 ### The config drift loop vs. Presetter
 
