@@ -551,6 +551,44 @@ expect "dependencies: a dependency with no snapshot cannot be scoped" \
   "$(dependents "$(lockfile | sed 's/^  repeat@1.0.0: {}$//')" "$(workspace)")" "pnpm-lock.yaml: no snapshot for repeat@1.0.0 "
 expect "dependencies: an unreadable lockfile cannot be scoped" \
   "$(dependents '<<<<<<< ours' "$(workspace)")" "pnpm-lock.yaml: cannot read the line <<<<<<< ours "
+# pinned <pnpm version> <lockfile>: the lockfile as pnpm 12 writes it, after a document that records pnpm itself
+pinned() {
+  cat << EOF
+---
+lockfileVersion: '9.0'
+
+importers:
+
+  .:
+    configDependencies: {}
+    packageManagerDependencies:
+      pnpm:
+        specifier: $1
+        version: $1
+
+packages:
+
+  pnpm@$1:
+    resolution: {integrity: sha512-pnpm}
+
+snapshots:
+
+  pnpm@$1: {}
+
+---
+$2
+EOF
+}
+expect "dependencies: an upgrade is scoped in a lockfile that records pnpm itself" \
+  "$(dependents "$(pinned 12.0.0 "$(lockfile kleur=1.1.0)")" "$(workspace)" "$(pinned 12.0.0 "$(lockfile)")")" "packages/tool "
+expect "dependencies: an upgrade is scoped when only the new lockfile records pnpm itself" \
+  "$(dependents "$(pinned 12.0.0 "$(lockfile kleur=1.1.0)")" "$(workspace)")" "packages/tool "
+expect "dependencies: an upgrade is scoped in such a lockfile with CRLF line endings" \
+  "$(dependents "$(pinned 12.0.0 "$(lockfile kleur=1.1.0)" | sed $'s/$/\r/')" "$(workspace)" "$(pinned 12.0.0 "$(lockfile)" | sed $'s/$/\r/')")" "packages/tool "
+expect "dependencies: a config dependency recorded beside pnpm cannot be scoped" \
+  "$(dependents "$(pinned 12.0.0 "$(lockfile)" | sed $'s/configDependencies: {}/configDependencies:\\\n      hooks:\\\n        specifier: ^1.0.0\\\n        version: 1.1.0/')" "$(workspace)")" "pnpm-lock.yaml: cannot read the line --- "
+expect "dependencies: any other leading document cannot be scoped" \
+  "$(dependents "$(pinned 12.0.0 "$(lockfile)" | sed 's/packageManagerDependencies/dependencies/')" "$(workspace)")" "pnpm-lock.yaml: cannot read the line --- "
 
 # a stack main <- lower <- upper, whose lower layer upgrades kleur and whose upper layer changes a source file
 export GITHUB_ACTION_PATH="$action"

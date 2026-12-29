@@ -15,6 +15,9 @@ import process from 'node:process';
 const LOCKFILE = 'pnpm-lock.yaml';
 const WORKSPACE = 'pnpm-workspace.yaml';
 
+/** leading lockfile document in which pnpm 12 records its own version and the config dependencies */
+const LEADING_DOCUMENT = /^---\r?\n(?:(?!---).*\r?\n)*---\r?\n/;
+
 /** lockfile sections that are compared per package, or whose effect shows in those that are */
 const SCOPED_LOCKFILE_SECTIONS = new Set([
   'importers',
@@ -157,7 +160,7 @@ function readSections(commit, file) {
 }
 
 /**
- * reads a file without comments of their own line, list indentation and blank lines
+ * reads a file without pnpm's own lockfile document, comments of their own line, list indentation and blank lines
  * @param commit commit to read from
  * @param file path of the file from the repository root
  * @returns remaining lines
@@ -170,9 +173,25 @@ function readLines(commit, file) {
   });
 
   return text
+    .replace(LEADING_DOCUMENT, (document) =>
+      recordsOnlyPnpm(document) ? '' : document,
+    )
     .split(/\r?\n/)
     .filter((line) => line.trim() && !/^\s*#/.test(line))
     .map((line) => (line.startsWith('- ') ? `  ${line}` : line));
+}
+
+/**
+ * checks whether a leading lockfile document records pnpm's own version and nothing that it installs for the project
+ * @param document document as written
+ * @returns true when the document has no effect on the installed packages
+ */
+function recordsOnlyPnpm(document) {
+  return (
+    /^ {4}packageManagerDependencies:/m.test(document) &&
+    // with none, pnpm writes `{}` on the same line
+    !/^ {4}configDependencies:\r?$/m.test(document)
+  );
 }
 
 /**

@@ -7,8 +7,8 @@
 #      scope         `@<scope>:registry=` for the package's scope
 #      npmrc         `registry=`
 #                    the npmrc lines come from the workspace root's .npmrc, then the user npmrc pnpm reads; a package's
-#                    own .npmrc is not read, since pnpm 11 ignores it inside a workspace. pnpm's built-in default never
-#                    counts: `pnpm config get registry` answers https://registry.npmjs.org/ for a repository that
+#                    own .npmrc is not read, since pnpm 11 and 12 ignore it inside a workspace. pnpm's built-in default
+#                    never counts: `pnpm config get registry` answers https://registry.npmjs.org/ for a repository that
 #                    configures nothing, so the files are read directly
 #   3. registries    REGISTRIES naming exactly one origin
 #   4. default       https://registry.npmjs.org
@@ -28,8 +28,8 @@
 #
 # usage: registry.sh [--pin | --sources] <package directory>..., from the workspace root
 #   --pin      when pnpm itself would publish elsewhere (only from sources input and registries), writes the resolved
-#              registry into the package's publishConfig.registry, which pnpm 11 prefers over --registry, a scope line
-#              and registry=, so the package lands where the republish guard and provenance looked
+#              registry into the package's publishConfig.registry, which pnpm 11 and 12 prefer over --registry, a scope
+#              line and registry=, so the package lands where the republish guard and provenance looked
 #   --sources  instead lists every registry any source names for the package, whether or not it wins, one line each as
 #              `<registry> <source> <directory>`, the source one of input, publishConfig, scope:root, scope:user,
 #              npmrc:root, npmrc:user and resolved; the republish guard refuses a package when any of them is npmjs
