@@ -205,9 +205,30 @@ with:
     develop
 ```
 
-Otherwise an open `develop` → `main` release pull request counts as the layer below every feature pull request into `develop`: a conflict in the release pull request refuses them all, and their integration tests scope to `main` instead of `develop`. With `develop` listed, the walk stops there and `develop` becomes the stack's final target. The action's default is the default branch; the workflow's is `''`, which stops only at the default branch, as workflow inputs reject `null`.
+Otherwise an open `develop` → `main` release pull request counts as the layer below every feature pull request into `develop`: a conflict in the release pull request refuses them all, and their integration tests scope to `main` instead of `develop`. The release pull request itself also skips its integration and end-to-end tests while any of them is open. With `develop` listed, the walk stops there and `develop` becomes the stack's final target. The action's default is the default branch; the workflow's is `''`, which stops only at the default branch, as workflow inputs reject `null`.
 
-Set `conflict-gate: false` to turn the gate off. The job then reads no pull requests, needs no `pull-requests: read`, and scopes integration tests to the pull request's base branch.
+Set `conflict-gate: false` to turn the gate off. The job then reads no pull requests, needs no `pull-requests: read`, scopes integration tests to the pull request's base branch, and runs integration and end-to-end tests on every layer of a stack.
+
+### Slow Tests on the Stack Tip
+
+In a stack, integration and end-to-end tests run once, on the tip, as its merge commit holds the layers below it too. The lower layers skip both and still run type checks, unit tests and lint. To run either suite on every layer, turn its option off:
+
+```yaml
+with:
+  integration-test-script: test:int
+  integration-test-tip-only: false
+  end-to-end-test-script: test:e2e
+  end-to-end-test-tip-only: false
+```
+
+The tip is the pull request that no other open pull request is based on, so a standalone pull request is its own tip. A draft on top counts as the tip. As the workflow skips drafts, neither suite then runs until that draft is ready. The conflict gate reads the stack, so with `conflict-gate: false` every layer runs both suites.
+
+The tip's run covers the layers below it as they were when it started, so some cases need care:
+
+- Closing the pull request on top starts no new run for the one below. Rerun that one's job.
+- A push to a lower layer alone starts no run on the tip, and rerunning the tip's job tests its old merge commit. Rebase the layers above onto the push and push them too.
+- A `pull_request` trigger limited to `branches: [main]` never starts on a tip based on another layer, while the bottom layer skips. Leave the filter out.
+- With `coverage-test-by` set to `integration` or `end-to-end`, the lower layers collect no coverage.
 
 ## Changed-Only Pull Requests
 

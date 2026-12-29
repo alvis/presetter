@@ -342,8 +342,16 @@ export default preset('my-package', {
 - With `isolate: false`, a scoped per-file setup loads once per worker.
 - Outside a project built by the essentials template, `scopeGlobalSetup` falls
   back to Vitest's root and `scopeSetup` to the working directory.
-- The generated wrappers live under `node_modules/.cache/presetter/vitest` in
-  the working directory.
+- Each scoped setup gets its own folder under `.cache/presetter/vitest` in the
+  working directory: unchanged copies of the wrapper files shipped with this
+  preset, and a `scope.json` naming the setup file and its globs. No code is
+  generated.
+- When a scoped setup file, or anything it imports, changes, `vitest --changed`
+  and `vitest related` select every spec of the project that lists it, not only
+  the ones in the folder. The essentials template makes this link, so a project
+  built without it has none.
+- Keep `.cache` in `.gitignore`, as the generated one does: Vitest counts an
+  untracked wrapper as a change, which selects the whole project every time.
 
 ### Release Management
 

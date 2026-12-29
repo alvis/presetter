@@ -83,6 +83,9 @@ vi.mock(
   '#vitest/scope',
   () =>
     ({
+      linkScopedSetups: vi.fn((directory: string) => ({
+        name: `link<${directory}>`,
+      })),
       scopeGlobalSetup: vi.fn(
         (globs: string[], file: string) =>
           `global-setup<${globs.join(',')}|${file}>`,
@@ -160,6 +163,14 @@ describe('fn:template', () => {
     expect(result?.default.test?.provide).toEqual({
       [PROVIDE_KEY]: '/path/to/repo/packages/project',
     });
+  });
+
+  it('should link the scoped setup files of every project from the project root', async () => {
+    const result = await generate({ default: {} }, context);
+
+    expect(result?.default.plugins).toEqual([
+      { name: 'link</path/to/repo/packages/project>' },
+    ]);
   });
 
   it('should collect the tests of every project from the project root, whichever directory Vitest runs from', async () => {
