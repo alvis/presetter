@@ -25,6 +25,9 @@
   },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
+  "bin": {
+    "presetter-bun-deploy": "./lib/deploy.js"
+  },
   "scripts": {
     "build": "run build",
     "lint": "run lint --",

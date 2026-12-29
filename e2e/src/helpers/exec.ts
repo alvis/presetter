@@ -13,7 +13,7 @@
  */
 
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { execa, ExecaError } from 'execa';
 
@@ -102,9 +102,9 @@ const isolatedEnv = {
   NPM_CONFIG_USERCONFIG: join(TEMP_DIR, '.user.npmrc'),
   NPM_CONFIG_GLOBALCONFIG: join(TEMP_DIR, '.global.npmrc'),
   // point to non-existent .npmrc files to prevent reading any .npmrc which may cause false results
-  PATH: process.env.PATH?.split(':')
+  PATH: process.env.PATH?.split(delimiter)
     .filter((path) => !path.includes('node_modules'))
-    .join(':'),
+    .join(delimiter),
   // unset npm related variables inherited from the parent process
   ...Object.fromEntries(
     Object.keys(process.env)

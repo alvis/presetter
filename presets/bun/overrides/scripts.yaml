@@ -3,3 +3,4 @@ build:typescript:bun: bun build "./{source}/**/*.ts" "./{source}/**/*.tsx" "./{s
 build:typescript:types: tsrs -p tsconfig.build.json --emitDeclarationOnly
 build:bundle: bun build --target bun --format esm
 build:compile: bun build --compile --bytecode
+deploy: presetter-bun-deploy

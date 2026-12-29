@@ -9,7 +9,7 @@
 **Presetter** is split into two concerns that meet at bootstrap time:
 
 - The **engine** (`packages/presetter`) is a template processor and script merger. It reads a project's `presetter.config.ts`, walks the `extends` graph of presets, resolves variables, processes templates, applies user overrides, and serialises the final assets to disk (`tsconfig.json`, ESLint config, Vitest config, `.gitignore`, etc.). It also composes `package.json` scripts and resolves preset-local binaries at runtime.
-- **Presets** (`presets/*`) are pure content packages. They ship declarative `templates/`, `supplementary/`, `variables`, `scripts`, and optionally inherit from other presets. They are consumed by the engine; they never mutate the file system themselves.
+- **Presets** (`presets/*`) are pure content packages. They ship declarative `templates/`, `supplementary/`, `variables`, `scripts`, and optionally inherit from other presets. They are consumed by the engine; they never mutate the file system themselves. A preset may also ship a command for one of its own scripts when no existing tool covers it, as `preset-node` and `preset-bun` do for `deploy`. It runs only when that script does, never during bootstrap.
 
 This separation is the core architectural invariant: **engines process, presets declare**. Every feature below is a consequence of keeping that line clean.
 
@@ -142,6 +142,8 @@ export default preset('node', {
 ```
 
 Nothing else is required — templates are discovered relative to the preset's package root.
+
+A command a preset ships lives in `src/` and is published through `bin`, so its scripts call it by name: `deploy: presetter-node-deploy`.
 
 ---
 

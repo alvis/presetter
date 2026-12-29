@@ -12,8 +12,16 @@
  * -------------------------------------------------------------------------
  */
 
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import {
+  copyFile,
+  mkdir,
+  mkdtemp,
+  readdir,
+  readFile,
+  rm,
+  writeFile,
+} from 'node:fs/promises';
+import { basename, join } from 'node:path';
 
 import { beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
@@ -96,6 +104,114 @@ describe.each(EXAMPLES)(
             await expect(
               runScript(script, destination, manager),
             ).resolves.not.toThrow();
+          });
+        }
+
+        if (['standalone', 'bun'].includes(example.name)) {
+          it('should deploy main and an explicit entry with external maps', async () => {
+            const isolated = await mkdtemp(join(TEMP_DIR, 'binary-'));
+            const entry = 'src/default cli.ts';
+            const override = 'src/other cli.ts';
+            const out = 'dist folder/my app';
+            const suffix = process.platform === 'win32' ? '.exe' : '';
+            const executable = join(destination, out + suffix);
+            const deploy = async (...args: string[]): Promise<string> =>
+              exec('npm', {
+                cwd: destination,
+                args: ['run', 'deploy', '--', ...args],
+              });
+
+            await exec('npm', {
+              cwd: destination,
+              args: [
+                'pkg',
+                'set',
+                'scripts.deploy=run deploy --',
+                'bin=src/ignored.ts',
+                'main=' + entry,
+              ],
+            });
+            await expect(deploy()).rejects.toThrow(/npm run deploy -- <out>/);
+            await expect(deploy(out)).rejects.toThrow('default cli.ts');
+
+            // a CommonJS dependency loading a built-in module must survive bundling
+            await writeFile(
+              join(destination, 'src/dependency.cjs'),
+              'module.exports = require("node:path");',
+            );
+
+            for (const [file, original, ...args] of [
+              [entry, 'default'],
+              [override, 'override', override],
+            ] as const) {
+              const source = [
+                'import path from "./dependency.cjs";',
+                `console.log(await Promise.resolve(path.basename("/test/${original}")));`,
+              ].join('\n');
+              const binary = join(isolated, original + suffix);
+
+              await writeFile(join(destination, file), source);
+              await expect(deploy(file)).rejects.toThrow(
+                /npm run deploy -- <out>/,
+              );
+              expect(await readFile(join(destination, file), 'utf8')).toBe(
+                source,
+              );
+
+              await deploy(out, ...args);
+              await copyFile(executable, binary);
+              expect(
+                await exec(binary, { cwd: isolated, env: { PATH: '' } }),
+              ).toContain(original);
+
+              const map = join(
+                destination,
+                example.name === 'standalone'
+                  ? 'dist folder/sea-bundle.mjs.map'
+                  : out + '.map',
+              );
+              const { sources } = JSON.parse(await readFile(map, 'utf8')) as {
+                sources: string[];
+              };
+              expect(sources).toContainEqual(
+                expect.stringContaining(basename(file)),
+              );
+            }
+          }, 120_000);
+        }
+
+        if (example.name === 'standalone') {
+          it('should stop before packaging when only bundling for deployment', async () => {
+            await writeFile(
+              join(destination, 'src/bundled.ts'),
+              'console.log("bundled");',
+            );
+            await exec('npm', {
+              cwd: destination,
+              args: [
+                'pkg',
+                'set',
+                'scripts.deploy:bundle=run deploy:bundle --',
+              ],
+            });
+            await exec('npm', {
+              cwd: destination,
+              args: [
+                'run',
+                'deploy:bundle',
+                '--',
+                'bundled/app',
+                'src/bundled.ts',
+              ],
+            });
+
+            expect(
+              (await readdir(join(destination, 'bundled'))).sort(),
+            ).toEqual([
+              'sea-bundle.mjs',
+              'sea-bundle.mjs.map',
+              'sea-config.json',
+            ]);
           });
         }
 

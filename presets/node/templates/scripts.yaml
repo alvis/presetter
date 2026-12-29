@@ -1,0 +1,3 @@
+deploy: presetter-node-deploy
+# stop before packaging to allow instrumentation of the bundle and its map
+deploy:bundle: presetter-node-deploy --bundle-only

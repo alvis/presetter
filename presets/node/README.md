@@ -123,7 +123,7 @@ my-node-api/
 1. **Extends essentials** — Pulls in the full TypeScript development toolkit
 2. **Overrides `tsconfig.json`** — Adds `types: ['node']` so Node.js globals resolve
 3. **Keeps the scripts** — Inherits `build`, `test`, `lint`, `typecheck`, release pipelines
-4. **Stays out of your way** — No opinions on runtime, server framework, or deployment
+4. **Stays out of your way** — No opinions on runtime, server framework, or hosting
 
 ### Why this solves the real problem
 
@@ -193,6 +193,43 @@ That's it! Full essentials toolkit + Node.js types, no manual `@types/node` wiri
 
 ---
 
+### 📦 Build a Standalone Executable
+
+Needs **Node.js 26 or later**, built with [single executable support](https://nodejs.org/api/single-executable-applications.html). The official builds have it; Homebrew's `node` does not. Other tasks keep their existing Node.js requirements.
+
+`presetter use` adds the script below when the project has no `deploy` script. When adding it yourself, keep the trailing `--` so the arguments are forwarded.
+
+```json
+{
+  "main": "src/index.ts",
+  "scripts": { "deploy": "run deploy --" }
+}
+```
+
+```bash
+# npm run deploy -- <out> [entry file]
+npm run deploy -- dist/hello
+npm run deploy -- "dist/admin tool" "src/admin cli.ts"
+```
+
+- `<out>` is the executable's path, relative to the project root. Windows gets `.exe` when it is missing. A path ending in a source or JSON extension is refused, so a forgotten `<out>` cannot overwrite your entry.
+- The entry defaults to `main` in `package.json`, used as is; `bin` is ignored. If `main` points to compiled JavaScript, build it first or pass the source file.
+
+Rolldown bundles the entry into `sea-bundle.mjs` with its source map beside the executable, and Node.js packages it as described by `sea-config.json`. Each run replaces these files, so give executables separate directories to keep their maps.
+
+The executable runs on the build machine's OS and architecture. Keep the bundle and map private, and test it away from the project if it uses native addons or asset files. On macOS it gets an ad-hoc signature, which Apple silicon needs to run it; distributing it still takes your own signing and notarization.
+
+To instrument the bundle before packaging, for example for [Sentry](https://docs.sentry.io/platforms/javascript/guides/node/sourcemaps/), add `"deploy:bundle": "run deploy:bundle --"` to your scripts, stop after the bundle and package it yourself:
+
+```bash
+npm run deploy:bundle -- dist/hello
+sentry-cli sourcemaps inject dist
+node --build-sea dist/sea-config.json
+codesign --sign - dist/hello # macOS only
+```
+
+---
+
 ### 🧑‍🔬 Advanced Usage: Custom Node.js Project
 
 ```typescript
@@ -227,7 +264,7 @@ export default preset('my-node-service', {
 
 ### Core Node.js Configuration Template
 
-This preset extends [preset-essentials](https://github.com/alvis/presetter/blob/main/packages/preset-essentials) with a single targeted addition:
+This preset extends [preset-essentials](https://github.com/alvis/presetter/blob/main/packages/preset-essentials) with targeted additions:
 
 | Configuration  | Purpose                | Node.js Addition                             |
 | -------------- | ---------------------- | -------------------------------------------- |
@@ -236,6 +273,7 @@ This preset extends [preset-essentials](https://github.com/alvis/presetter/blob/
 | **Linting**    | Code quality           | Inherited from essentials (ESLint, Prettier) |
 | **Testing**    | Test runner & coverage | Inherited from essentials (Vitest)           |
 | **Release**    | Changelog & publishing | Inherited from essentials                    |
+| **Deployment** | Standalone executable  | `deploy` and `deploy:bundle` scripts         |
 
 ### Configuration Variables
 
@@ -255,7 +293,7 @@ Inherited from [preset-essentials](https://github.com/alvis/presetter/blob/main/
 ### TypeScript Override
 
 ```yaml
-# overrides/tsconfig.yaml — the only addition on top of essentials
+# overrides/tsconfig.yaml — the only TypeScript change on top of essentials
 compilerOptions:
   types:
     - node

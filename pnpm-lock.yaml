@@ -189,6 +189,9 @@ catalogs:
     git-cliff:
       specifier: ^2.14.0
       version: 2.14.2
+    rolldown:
+      specifier: ^1.0.3
+      version: 1.0.3
     tsc-alias:
       specifier: ^1.9.0
       version: 1.9.12
@@ -794,6 +797,13 @@ importers:
       '@presetter/types':
         specifier: workspace:*
         version: link:../../packages/types
+      rolldown:
+        specifier: catalog:build
+        version: 1.0.3
+    devDependencies:
+      presetter:
+        specifier: workspace:*
+        version: link:../../packages/presetter
 
   presets/react:
     dependencies:

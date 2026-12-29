@@ -26,6 +26,7 @@ export const DEFAULT_VARIABLES = {
 export default preset(manifest.name, {
   root: resolve(import.meta.dirname, '..'),
   variables: DEFAULT_VARIABLES,
+  setup: { scripts: { deploy: 'run deploy --' } },
   override: {
     assets: {
       'tsconfig.json': resolve(OVERRIDES, 'tsconfig.yaml'),

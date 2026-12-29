@@ -17,6 +17,8 @@ const OVERRIDES = resolve(DIR, '..', 'overrides');
 
 export default preset(manifest.name, {
   root: resolve(import.meta.dirname, '..'),
+  setup: { scripts: { deploy: 'run deploy --' } },
+  scripts: resolve(DIR, '..', 'templates', 'scripts.yaml'),
   override: {
     assets: {
       'tsconfig.json': resolve(OVERRIDES, 'tsconfig.yaml'),

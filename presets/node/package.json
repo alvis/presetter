@@ -25,10 +25,13 @@
   },
   "main": "lib/index.js",
   "types": "lib/index.d.ts",
+  "bin": {
+    "presetter-node-deploy": "./lib/deploy.js"
+  },
   "scripts": {
     "build": "run build",
     "lint": "run lint --",
-    "prepare": "tsrs --ignoreConfig --rootDir ./src --types node --skipLibCheck --declaration --moduleResolution bundler --module esnext --target esnext --outdir lib src/index.ts && tsc-alias --resolve-full-paths --dir lib -p package.json",
+    "prepare": "tsrs --ignoreConfig --rootDir ./src --types node --skipLibCheck --declaration --moduleResolution bundler --module esnext --target esnext --outdir lib src/index.ts src/deploy.ts && tsc-alias --resolve-full-paths --dir lib -p package.json",
     "prepublishOnly": "run prepare && run prepublishOnly",
     "test": "run test --",
     "test:coverage": "run test:coverage --",
@@ -37,6 +40,13 @@
   },
   "dependencies": {
     "@presetter/types": "workspace:*"
+  },
+  "devDependencies": {
+    "presetter": "workspace:*"
+  },
+  "peerDependencies": {
+    "presetter": "workspace:*",
+    "rolldown": "catalog:build"
   },
   "engines": {
     "node": "^22.13.0 || ^24.0.0 || >=26.0.0"

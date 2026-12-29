@@ -210,6 +210,30 @@ That's it! Your `npm run build` now transpiles with Bun and emits declarations w
 
 ---
 
+### 📦 Build a Standalone Executable
+
+`presetter use` adds the script below when the project has no `deploy` script. When adding it yourself, keep the trailing `--` so the arguments are forwarded. It needs **Bun 1.4.1 or later**.
+
+```json
+{
+  "main": "src/index.ts",
+  "scripts": { "deploy": "run deploy --" }
+}
+```
+
+```bash
+# npm run deploy -- <out> [entry file]
+npm run deploy -- dist/hello
+npm run deploy -- "dist/admin tool" "src/admin cli.ts"
+```
+
+- `<out>` is the executable's path, relative to the project root. Windows gets `.exe` when it is missing. A path ending in a source or JSON extension is refused, so a forgotten `<out>` cannot overwrite your entry.
+- The entry defaults to `main` in `package.json`, used as is; `bin` is ignored. If `main` points to compiled JavaScript, build it first or pass the source file.
+
+Bun writes the executable with its source map beside it. The executable runs on the build machine's OS and architecture. Keep the map private, and note that Bun can embed source text in the executable for stack traces. Test it away from the project if it uses native addons or asset files. Distributing it on macOS still takes your own signing and notarization.
+
+---
+
 ### 🧑‍🔬 Advanced Usage: Bundle & Compile Workflows
 
 ```bash
@@ -269,6 +293,7 @@ build:typescript:bun: bun build "./{source}/**/*.ts" "./{source}/**/*.tsx" "./{s
 build:typescript:types: tsrs -p tsconfig.build.json --emitDeclarationOnly
 build:bundle: bun build --target bun --format esm
 build:compile: bun build --compile --bytecode
+deploy: presetter-bun-deploy
 ```
 
 ### Configuration Variables
@@ -337,7 +362,7 @@ npm exec run build:compile -- src/index.ts --outfile ./bin/cli
 
 | Environment  | Support                               |
 | ------------ | ------------------------------------- |
-| Bun runtime  | ≥ 1.0 (for `--compile --bytecode`)    |
+| Bun runtime  | ≥ 1.0 (≥ 1.4.1 for `deploy`)          |
 | Node.js      | 22.13+ (22.x), 24.x, or ≥26 |
 | TypeScript   | ≥ 6.0                                 |
 | Base Presets | Composes with essentials, esm, strict |
