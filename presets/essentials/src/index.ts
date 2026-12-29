@@ -57,7 +57,10 @@ export default preset(manifest.name, (context) => ({
   scripts: resolve(TEMPLATES, 'scripts.yaml'),
   setup: {
     devDependencies: {
-      '@typescript/native': 'npm:typescript@^7.0.0',
+      '@typescript/native': 'npm:typescript@^7.1.2',
+      // temporary: TypeScript 6 stays only until every tool the presets and website use runs without its JavaScript API;
+      // known so far: typescript-eslint, @eslint-react/eslint-plugin, typedoc, @rollup/plugin-typescript and rollup-plugin-tsconfig-paths
+      // (https://github.com/typescript-eslint/typescript-eslint/issues/13496)
       'typescript': 'npm:@typescript/typescript6@^6.0.0',
       '@types/node': '^24.0.0',
       'vitest': '^5.0.0',

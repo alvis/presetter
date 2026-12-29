@@ -470,8 +470,8 @@ export default preset('production-ready', {
 ## 💻 Included Dependencies
 
 ### Core Tools
-- `@typescript/native` (`npm:typescript@^7.0.0`) - TypeScript 7 CLI
-- `typescript` (`npm:@typescript/typescript6@^6.0.0`) - TypeScript 6 API
+- `@typescript/native` (`npm:typescript@^7.1.2`) - TypeScript 7 CLI
+- `typescript` (`npm:@typescript/typescript6@^6.0.0`) - TypeScript 6 API, [temporary](../../introduction/installation.md#using-typescript-7-with-the-typescript-6-api) until every tool the presets and website use runs without it
 - `eslint` (^10.12.0) - Linting utility
 - `prettier` (^3.0.0) - Code formatter
 - `vitest` (^5.0.0) - Test framework
@@ -483,7 +483,7 @@ TypeScript 7.0 launched without a stable compiler API. `presetter use` installs 
 See [Using TypeScript 7 with the TypeScript 6 API](../../introduction/installation.md#using-typescript-7-with-the-typescript-6-api) for the installation command and dependency example.
 
 ### ESLint Plugins
-- `typescript-eslint` (^8.0.0) - TypeScript parser and rules
+- `typescript-eslint` (^8.78.0) - TypeScript parser and rules
 - `eslint-plugin-import-x` (^4.17.0) - Import/export syntax checking
 - `eslint-plugin-jsdoc` - JSDoc comment validation
 - `@eslint-community/eslint-plugin-eslint-comments` - ESLint directive validation
