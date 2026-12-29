@@ -1,14 +1,12 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { preset } from '@presetter/types';
+import { deferAsset, preset } from '@presetter/types';
 
 import manifest from '../package.json' with { type: 'json' };
 
 import eslintOverride from './eslint/override';
-import eslintTemplate from './eslint/template';
 import tsconfigOverride from './tsconfig/override';
-import vitest from './vitest/template';
 
 const DIR = dirname(fileURLToPath(import.meta.url));
 
@@ -86,10 +84,12 @@ export default preset(manifest.name, (context) => ({
     '.lintstagedrc.json': resolve(TEMPLATES, 'lintstagedrc.yaml'),
     '.npmignore': resolve(TEMPLATES, 'npmignore'),
     '.prettierrc.json': resolve(TEMPLATES, 'prettierrc.yaml'),
-    'eslint.config.ts': eslintTemplate,
+    // NOTE: only a dynamic import keeps ESLint and Vitest
+    // out of runs that never generate their configs; deferAsset confines it to assets
+    'eslint.config.ts': deferAsset(async () => import('./eslint/template')),
     'tsconfig.json': resolve(TEMPLATES, 'tsconfig.yaml'),
     'tsconfig.build.json': resolve(TEMPLATES, 'tsconfig.build.yaml'),
-    'vitest.config.ts': vitest,
+    'vitest.config.ts': deferAsset(async () => import('./vitest/template')),
   },
   override: {
     assets: {

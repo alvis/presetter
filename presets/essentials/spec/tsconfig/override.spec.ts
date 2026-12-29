@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
 
-import override from '#tsconfig/override';
+import generate from '#tsconfig/override';
 
-import type {
-  PresetContentContext,
-  PresetContentGenerator,
-} from '@presetter/types';
+import type { PresetContentContext } from '@presetter/types';
 import type { PackageJson, TsConfigJson } from 'type-fest';
-
-const generate = override as PresetContentGenerator<TsConfigJson>;
 
 const current = {
   compilerOptions: { strict: true, types: ['vitest/globals', 'node'] },

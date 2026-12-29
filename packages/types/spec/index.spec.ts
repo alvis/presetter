@@ -1,10 +1,11 @@
-import { describe, expect, expectTypeOf, it } from 'vitest';
+import { describe, expect, expectTypeOf, it, vi } from 'vitest';
 
-import { asset, preset } from '#index';
+import { asset, deferAsset, preset } from '#index';
 
 import type {
   Preset,
   PresetContent,
+  PresetContentContext,
   PresetContentGenerator,
   PresetDefinition,
   PresetGenerator,
@@ -50,5 +51,41 @@ describe('fn:asset', () => {
     expectTypeOf(result).toMatchTypeOf<
       PresetContent<ReturnType<typeof generator>>
     >();
+  });
+});
+
+describe('fn:deferAsset', () => {
+  const context = {} as PresetContentContext;
+
+  it('should load the module only when the asset is resolved', async () => {
+    const generate: PresetContentGenerator<string[]> = (current) => [
+      ...(current ?? []),
+      'added',
+    ];
+    const load = vi.fn(async () => ({ default: generate }));
+    const deferred = deferAsset(load);
+
+    expect(load).not.toHaveBeenCalled();
+    await expect(deferred(['current'], context)).resolves.toEqual([
+      'current',
+      'added',
+    ]);
+    expect(load).toHaveBeenCalledTimes(1);
+  });
+
+  it('should pass the context to the loaded generator', async () => {
+    const generate = vi.fn<PresetContentGenerator<string>>(() => 'content');
+
+    await deferAsset(async () => ({ default: generate }))(undefined, context);
+
+    expect(generate).toHaveBeenCalledWith(undefined, context);
+  });
+
+  it('should reject with the error of a module that fails to load', async () => {
+    const deferred = deferAsset(async () => {
+      throw new Error('broken plugin');
+    });
+
+    await expect(deferred(undefined, context)).rejects.toThrow('broken plugin');
   });
 });

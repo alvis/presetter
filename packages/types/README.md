@@ -326,7 +326,28 @@ function preset(
 Type-safe asset creation utility:
 
 ```typescript
+function asset<T>(
+  generator: PresetContentGenerator<T>,
+): PresetContentGenerator<T>;
 function asset<T>(content: PresetContent<T>): PresetContent<T>;
+```
+
+#### `deferAsset()`
+
+Loads the module of a generated asset only when that asset is resolved, so a script that never needs the file doesn't pay for the tools it imports:
+
+```typescript
+function deferAsset<T>(
+  load: () => Promise<{ default: PresetContentGenerator<T> }>,
+): PresetContentGenerator<T>;
+```
+
+```typescript
+export default preset('my-preset', {
+  assets: {
+    'eslint.config.ts': deferAsset(async () => import('./eslint/template')),
+  },
+});
 ```
 
 ---
@@ -462,11 +483,11 @@ export default preset('conditional-preset', {
 
 ## 🌐 Compatibility
 
-| Environment | Support      |
-| ----------- | ------------ |
-| TypeScript  | ≥ 5.0        |
+| Environment | Support                     |
+| ----------- | --------------------------- |
+| TypeScript  | ≥ 5.0                       |
 | Node.js     | 22.13+ (22.x), 24.x, or ≥26 |
-| Presetter   | All versions |
+| Presetter   | All versions                |
 
 ### Used By
 
