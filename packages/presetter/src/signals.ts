@@ -186,8 +186,7 @@ function resolveExitCode(
  */
 function toExitCode(signal: unknown): number | undefined {
   const signalNumber = constants.signals[signal as NodeJS.Signals] as
-    | number
-    | undefined;
+    number | undefined;
 
   return signalNumber === undefined
     ? undefined

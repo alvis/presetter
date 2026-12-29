@@ -19,9 +19,6 @@ type ContactFormState = {
   readonly name: string;
 };
 
-/** dom-level change event fired by the form's input and textarea fields */
-type FieldChangeEvent = ChangeEvent<HTMLInputElement | HTMLTextAreaElement>;
-
 /** initial form values rendered on first mount */
 const INITIAL_FORM_STATE: ContactFormState = {
   email: '',
@@ -45,7 +42,9 @@ export const ContactSection: FC = () => {
    * merges the most recent field edit into the form state
    * @param event change event from the controlled input or textarea
    */
-  const handleFieldChange = (event: FieldChangeEvent): void => {
+  const handleFieldChange = (
+    event: ChangeEvent<HTMLInputElement | HTMLTextAreaElement>,
+  ): void => {
     const { name, value } = event.currentTarget;
     setForm((current) => ({
       ...current,

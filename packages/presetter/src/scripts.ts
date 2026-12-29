@@ -139,13 +139,11 @@ const findReplacements = (
   context: Readonly<ScriptContext>,
   ast: File,
 ): Replacement[] =>
-  findRunCalls(ast, command).map(
-    (runCall): Replacement => ({
-      start: runCall.start,
-      end: runCall.end,
-      text: resolveRunner(runCall, command, context),
-    }),
-  );
+  findRunCalls(ast, command).map((runCall): Replacement => ({
+    start: runCall.start,
+    end: runCall.end,
+    text: resolveRunner(runCall, command, context),
+  }));
 
 /**
  * finds all `run` calls in an AST

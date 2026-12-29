@@ -81,11 +81,11 @@ export default asset<{ default: ViteUserConfig }>((current, context) => {
             return;
           }
           // Suppress: "An update to X inside a test was not wrapped in act(...)"
-          if (log.includes('inside a test was not wrapped in act')) {
-            return false;
-          }
           // Suppress: "A component suspended inside an `act` scope"
-          if (log.includes('A component suspended inside an `act` scope')) {
+          if (
+            log.includes('inside a test was not wrapped in act') ||
+            log.includes('A component suspended inside an `act` scope')
+          ) {
             return false;
           }
         },

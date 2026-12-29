@@ -1319,11 +1319,7 @@ export default preset(name, {
       vi.mocked(info).mockImplementation((message: unknown) => {
         if (String(message).includes('Allow? (y/N)')) {
           queueMicrotask(() => {
-            if (answer) {
-              input.push(`${answer}\nstray\n`);
-            } else {
-              input.push(null);
-            }
+            input.push(answer ? `${answer}\nstray\n` : null);
           });
         }
       });

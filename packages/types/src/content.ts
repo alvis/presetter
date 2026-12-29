@@ -9,11 +9,7 @@ import type { PresetContentContext } from './context';
  * generic type for preset content which can be a value, file path, null, or a generator function
  */
 export type PresetContent<T> =
-  | T
-  | Path
-  | null
-  | undefined
-  | PresetContentGenerator<T>;
+  T | Path | null | undefined | PresetContentGenerator<T>;
 
 /**
  * generator function for preset content which accepts the current content and context

@@ -37,8 +37,11 @@ const TEMPLATES = join(import.meta.dirname, '../../templates/vitest');
 const GLOBS = ['spec/docker/**'];
 const FILE = 'setup/docker.ts';
 
+/** line separator, which ends a line in older script engines */
+const LINE_SEPARATOR = '\u{2028}';
+
 /** a glob and a path that would end a string and run a call, were they ever placed in code */
-const HOSTILE = `'"\`);\u{2028}process.exit(1);//\${process.exit(1)}`;
+const HOSTILE = `'"\`);${LINE_SEPARATOR}process.exit(1);//\${process.exit(1)}`;
 
 const HELPERS = [
   { name: 'scopeGlobalSetup', helper: scopeGlobalSetup, kind: 'global-setup' },
