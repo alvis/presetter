@@ -153,7 +153,7 @@ $ bash .github/actions/publish/spec/simulate.sh
 Presetter's own quality CI always runs in full and never runs the conflict gate: its test and style workflows run on `push` only, and its coverage workflow turns both off for pull requests. Both apply to consumers that run the gate on `pull_request`:
 
 - The conflict gate fails the job before install when the pull request, or any layer below it in a pull request stack, conflicts with its base. It reads pull requests through the GitHub API, so those callers grant `pull-requests: read`.
-- Unit tests run vitest `--changed` against the merge base with the pull request's base branch (the layer below, for a stacked pull request), and integration tests against the merge base with the stack's final target. Coverage takes the same commit. Lint gets the changed files. A `workflow_dispatch` runs in full.
+- Unit tests run vitest `--changed` against the merge base with the pull request's base branch (the layer below, for a stacked pull request), and integration tests against the merge base with the stack's final target. Coverage takes the same commit. Lint gets the changed files. A changed lockfile adds every test of the packages it reaches, and lints in full. A `workflow_dispatch` on a branch compares with the default branch.
 
 To mimic a scoped run, pass the commit yourself, e.g. `pnpm run test -- --changed "$(git merge-base HEAD origin/main)"`.
 The action's step scripts have a local simulation, with a fake GitHub API, a throwaway pull request stack and a recording `pnpm`.
@@ -167,7 +167,7 @@ $ shellcheck .github/actions/shared/*.sh .github/actions/quality/*.sh .github/ac
 $ actionlint .github/workflows/quality.yaml .github/workflows/publish.yaml .github/workflows/release.yaml .github/workflows/preview.yaml
 ```
 
-The repository also ships [`.github/workflows/quality.yaml`](.github/workflows/quality.yaml), a reusable workflow that wraps the action for other repositories and cancels their superseded runs.
+The repository also ships [`.github/workflows/quality.yaml`](.github/workflows/quality.yaml), a reusable workflow that wraps the action for other repositories and cancels their superseded pull request runs.
 Like [`publish.yaml`](.github/workflows/publish.yaml), [`release.yaml`](.github/workflows/release.yaml) and [`preview.yaml`](.github/workflows/preview.yaml), it pins no action: it checks out its own commit into `.presetter` and runs the action from there, so nothing needs rewriting at release time.
 actionlint doesn't know the `job.workflow_*` context that checkout reads yet, so [`.github/actionlint.yaml`](.github/actionlint.yaml) lets its two properties through in those four workflows; keep that list in step with them.
 When you change an action input, mirror it in the wrapper and in the [continuous integration guide](website/docs/advanced/continuous-integration.md).
