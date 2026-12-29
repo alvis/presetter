@@ -1,6 +1,6 @@
-import { defineConfig } from 'vitest/config';
+import type { ViteUserConfig } from 'vitest/config';
 
-export default defineConfig({
+export default {
   test: {
     coverage: {
       provider: 'v8',
@@ -12,4 +12,4 @@ export default defineConfig({
       },
     },
   },
-});
+} satisfies ViteUserConfig;
