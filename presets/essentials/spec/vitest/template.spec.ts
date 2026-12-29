@@ -192,6 +192,17 @@ describe('fn:template', () => {
     ]);
   });
 
+  it('should allow a long teardown only when integration and end-to-end projects can run', async () => {
+    const argv = vi.spyOn(process, 'argv', 'get');
+    argv.mockReturnValue(SELECTING_PROJECTS);
+    const selecting = await generate({ default: {} }, context);
+    argv.mockReturnValue(BARE);
+    const bare = await generate({ default: {} }, context);
+
+    expect(selecting?.default.test?.teardownTimeout).toBe(600_000);
+    expect(bare?.default.test?.teardownTimeout).toBeUndefined();
+  });
+
   it('should append folder-scoped setup files after the fixed-name ones, as wrappers scoped to their folder', async () => {
     const root = join('/scoped/project');
     const group = String.raw`spec/\(group\)/**`;
