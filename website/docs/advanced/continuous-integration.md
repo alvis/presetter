@@ -17,7 +17,7 @@ Presetter ships shared CI for pnpm repositories on GitHub Actions, so you don't 
 7. type check
 8. unit, integration and end-to-end tests
 9. lint, then a check that lint left no rewritten files
-10. tool cache save, skipped on `pull_request_target`
+10. tool cache save, only when every step before it passed, and never on `pull_request_target`
 
 The gate comes in two forms:
 
@@ -319,6 +319,7 @@ Your scripts must handle that call:
 - **Lint any file type.** Lint receives every changed file, including YAML, JSON and Markdown. Run Prettier with `--ignore-unknown` and ESLint with `--no-warn-ignored`, as Presetter's essentials preset does.
 - **Ignore what you don't format.** On a changed-only pull request, lint also receives changed files that a full lint never touches, such as Markdown, YAML, JSON and generated files like `CHANGELOG.md`. List generated and deliberately unformatted files in `.prettierignore`, or a pull request that touches them fails the drift check while the same tree passes on push.
 - **Leave lint clean.** With `fail-on-lint-changes` on (the default), the run fails when lint rewrites a tracked file. Its log lists the rewritten files and prints the patch, truncated after 500 lines, so you can apply the fix by hand. Otherwise, run `pnpm run lint` locally and commit the result.
+- **Clear lint caches that can hide a rewrite.** A tool cache saved after lint rewrote a file can make a later run skip that file and pass. With an ESLint cache in `cache-paths`, delete the caches whose key starts with `quality-tools-` once when you upgrade from v10.0.0, which also saved them after a failed run, and again when you turn `fail-on-lint-changes` back on, as a run with it off passes and saves its cache. `gh cache list --key quality-tools- --limit 1000` lists them.
 
 ## Private Registries
 

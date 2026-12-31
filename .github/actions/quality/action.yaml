@@ -45,7 +45,7 @@ inputs:
     description: 'patterns, one per line (`*` also crosses `/`), whose change forces a full run; pnpm-lock.yaml and pnpm-workspace.yaml need no pattern, as their changes are scoped to the packages they reach, or run in full when they cannot be'
     default: ''
   cache-paths:
-    description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved on every event but pull_request_target
+    description: incremental tool caches (e.g. .eslintcache), one per line; restored on every event, saved only when the run passes, and never on pull_request_target
     default: ''
   typecheck-script:
     description: package script for type checking; always runs in full; null or empty skips
@@ -360,9 +360,11 @@ runs:
           exit 1
         fi
 
+    # only when every step passed: when lint rewrites a file, ESLint's cache keeps the file's earlier clean result under
+    # the hash of the source before the rewrite, so a later run would skip that same source and pass
     # never on pull_request_target, whose base branch cache scope a later push or release run restores from
     - name: Tool Cache Storing
-      if: ${{ always() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}
+      if: ${{ success() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}
       uses: actions/cache/save@v6
       with:
         key: quality-tools-${{ runner.os }}-${{ github.event.pull_request.head.sha || github.sha }}
