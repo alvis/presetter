@@ -1,6 +1,12 @@
 # Changelog
 
 All notable changes to this project will be documented in this file.
+# 10.0.1 (2026-12-31)
+
+
+### 🐞 Bug Fixes
+
+* **ci:** save the tool cache only when the quality run passes (#100) (a12a734)
 # 10.0.0 (2026-12-03)
 
 
