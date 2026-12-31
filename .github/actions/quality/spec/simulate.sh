@@ -2,7 +2,7 @@
 # simulates the quality action's scripts locally, with no runner and no network:
 # the conflict gate against a fake GitHub API, the change scope against a throwaway repository with a pull request stack,
 # the arguments run-test.sh hands pnpm, the registry auth and install step against fake OIDC and registry endpoints,
-# the pnpm version the Lockfile Detection step picks, and the caches a pull_request_target run never saves
+# the pnpm version the Lockfile Detection step picks, and the caches a failed or pull_request_target run never saves
 #
 # usage: bash .github/actions/quality/spec/simulate.sh
 # output: one line per case, then a summary; exits 1 when any case fails
@@ -613,16 +613,17 @@ expect "pnpm: a missing package.json falls back" "$(version -)" "[11]"
 expect "pnpm: the setup step takes that version" \
   "$(grep -cxF '        version: ${{ steps.lockfile.outputs.pnpm-version }}' "$action/action.yaml")" "1"
 
-# --- caches on pull_request_target ----------------------------------------------------------------------------------
+# --- cache saving -------------------------------------------------------------------------------------------------
 
-# pull_request_target runs in the base branch's cache scope, which later push and release runs restore from
+# a failed lint run leaves an ESLint cache that hides the files it rewrote, and pull_request_target runs in the base
+# branch's cache scope, which later push and release runs restore from
 # condition <name>: the if: of the action step with that name
 condition() { awk -v name="    - name: $1" '$0 == name { found = 1; next } found && /^    - / { exit } found && /^      if: / { sub(/^      if: /, ""); print }' "$action/action.yaml"; }
 # shellcheck disable=SC2016
-expect "cache: the tool cache is never saved on pull_request_target" "$(condition 'Tool Cache Storing')" \
-  "\${{ always() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}"
+expect "cache: the tool cache is saved only by a run that passed, and never on pull_request_target" "$(condition 'Tool Cache Storing')" \
+  "\${{ success() && inputs.cache-paths != '' && github.event_name != 'pull_request_target' }}"
 # shellcheck disable=SC2016
-expect "cache: nor is the pnpm store" \
+expect "cache: the pnpm store is never saved on pull_request_target either" \
   "$(grep -cxF "        save-cache: \${{ github.event_name != 'pull_request_target' }}" "$action/action.yaml")" "1"
 echo
 echo "$passed passed, $failed failed"

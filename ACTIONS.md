@@ -39,7 +39,7 @@ The workflows find their own commit through the `job.workflow_repository` and `j
 
 ## ✅ Quality Gate
 
-The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node.js setup, registry authentication and `pnpm install`, change-scope detection, a tool cache restore, type check, unit, integration and end-to-end tests, lint with a check that it rewrote nothing, and a tool cache save. On a pull request, tests and lint cover only what changed; every other event runs in full. The workflow checks out before the gate, as its action runs from the checkout, so a pull request that conflicts with its base fails at the checkout, which finds no merge commit, rather than at the gate.
+The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node.js setup, registry authentication and `pnpm install`, change-scope detection, a tool cache restore, type check, unit, integration and end-to-end tests, lint with a check that it rewrote nothing, and a tool cache save when all of them passed. On a pull request, tests and lint cover only what changed; every other event runs in full. The workflow checks out before the gate, as its action runs from the checkout, so a pull request that conflicts with its base fails at the checkout, which finds no merge commit, rather than at the gate.
 
 ### Quality Inputs
 
@@ -56,7 +56,7 @@ The gate runs, in order: the pull request conflict gate, checkout, pnpm and Node
 | `stack-stop-branches`     | string  | `''`                                    | long-lived branches, one per line, where the stack walk stops besides the default branch              |
 | `changed-only`            | boolean | `true`                                  | on pull requests, test and lint only what changed                                                     |
 | `full-run-paths`          | string  | `pnpm-lock.yaml`, `pnpm-workspace.yaml` | patterns, one per line, whose change forces a full run                                                |
-| `cache-paths`             | string  | `''`                                    | incremental tool caches, such as `.eslintcache`, one per line; never saved on `pull_request_target`   |
+| `cache-paths`             | string  | `''`                                    | caches such as `.eslintcache`, one per line; saved by passing runs, never on `pull_request_target`    |
 | `typecheck-script`        | string  | `typecheck`                             | package script for type checking                                                                      |
 | `typecheck-args`          | string  | `''`                                    | arguments after `--`                                                                                  |
 | `unit-test-script`        | string  | `test`                                  | package script for unit tests                                                                         |
