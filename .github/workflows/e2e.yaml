@@ -38,6 +38,7 @@ jobs:
         run: pnpm dlx playwright@latest install --with-deps chromium
         env:
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+      # NOTE: TEMP keeps the test projects off the slow system drive on Windows, where one example's npm install outlasts the setup timeout
       - name: Run E2E Tests
         run: pnpm run test:e2e
         timeout-minutes: 45
@@ -45,3 +46,4 @@ jobs:
           CI: true
           DEBUG: ${{ vars.DEBUG }}
           PLAYWRIGHT_BROWSERS_PATH: ${{ runner.temp }}/ms-playwright
+          TEMP: ${{ runner.temp }}
