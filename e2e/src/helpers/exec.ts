@@ -13,7 +13,7 @@
  */
 
 import { existsSync, readdirSync } from 'node:fs';
-import { join } from 'node:path';
+import { delimiter, join } from 'node:path';
 
 import { execa, ExecaError } from 'execa';
 
@@ -60,7 +60,7 @@ function getErrorContext(cwd: string): string {
           return readdirSync(scopedPath).map((sub) => `${name}/${sub}`);
         }
 
-        return [name];
+        return name;
       });
     context.push(
       `=== Packages in node_modules (${packages.length}) ===\n${packages.join(', ')}`,
@@ -96,21 +96,22 @@ export interface ExecOptions {
 
 // create isolated environment to avoid user .npmrc interference
 const isolatedEnv = {
+  // unset npm related variables inherited from the parent process
+  // NOTE: vitest upper-cases their names on Windows, where the upper-case one then hides what npm sets for its own scripts
+  ...Object.fromEntries(
+    Object.keys(process.env)
+      .filter((key) => /^npm_/i.test(key))
+      .map((key) => [key, undefined]),
+  ),
   // disable interactive prompts
   CI: 'true',
   // point to non-existent .npmrc files to prevent reading any .npmrc which may cause false results
   NPM_CONFIG_USERCONFIG: join(TEMP_DIR, '.user.npmrc'),
   NPM_CONFIG_GLOBALCONFIG: join(TEMP_DIR, '.global.npmrc'),
-  // point to non-existent .npmrc files to prevent reading any .npmrc which may cause false results
-  PATH: process.env.PATH?.split(':')
+  // drop this repository's own commands so that only the ones a test project installs can run
+  PATH: process.env.PATH?.split(delimiter)
     .filter((path) => !path.includes('node_modules'))
-    .join(':'),
-  // unset npm related variables inherited from the parent process
-  ...Object.fromEntries(
-    Object.keys(process.env)
-      .filter((key) => key.startsWith('npm_'))
-      .map((key) => [key, undefined]),
-  ),
+    .join(delimiter),
 };
 
 /**
@@ -136,7 +137,6 @@ export async function exec(
     const result = await execa(command, args, {
       input: options.input,
       shell: options.shell,
-      detached: true,
       cwd,
       timeout,
       // stream to terminal while capturing output when not silent
@@ -174,9 +174,9 @@ export async function exec(
       ].join('\n');
 
       throw new Error(message);
-    } else {
-      throw error;
     }
+
+    throw error;
   }
 }
 

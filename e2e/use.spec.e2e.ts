@@ -339,7 +339,11 @@ it('should greet', () => {
       await runScript(script, destination, manager);
       const steps = await readFile(journal, 'utf8');
 
-      return steps.trim().split(/\r?\n/);
+      // NOTE: cmd.exe echoes the space before a redirection too, so each line is trimmed
+      return steps
+        .trim()
+        .split('\n')
+        .map((step) => step.trim());
     }
 
     it('should run the e2e steps once before the e2e tests and no unit steps', async () => {

@@ -59,7 +59,6 @@ export async function publishAllPackages(
 
   try {
     await execa('pnpm', args, {
-      detached: true,
       cwd: ROOT_DIR,
       timeout: PUBLISH_TIMEOUT,
       // stream to terminal while capturing output
