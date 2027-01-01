@@ -108,7 +108,7 @@ const isolatedEnv = {
   // point to non-existent .npmrc files to prevent reading any .npmrc which may cause false results
   NPM_CONFIG_USERCONFIG: join(TEMP_DIR, '.user.npmrc'),
   NPM_CONFIG_GLOBALCONFIG: join(TEMP_DIR, '.global.npmrc'),
-  // point to non-existent .npmrc files to prevent reading any .npmrc which may cause false results
+  // drop this repository's own commands so that only the ones a test project installs can run
   PATH: process.env.PATH?.split(delimiter)
     .filter((path) => !path.includes('node_modules'))
     .join(delimiter),
